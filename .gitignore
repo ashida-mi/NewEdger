@@ -26,6 +26,7 @@ Build/
 *.axf
 NewEdger/
 バックアップ/
+map.txt
 
 # ==========================================
 # Qt Creator (LENS_EDGER_GUI) 関連の除外設定
