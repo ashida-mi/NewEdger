@@ -1,0 +1,141 @@
+
+startup_gd32f450_470.s	をソリューションから削除する
+
+
+drv_expander.c
+
+//タイマーは0～13まである
+TIMER0	基本割込み
+TIMER1	ENC_R	
+TIMER2	ENC_L	
+TIMER3	スピンドル回転計測
+TIMER4	JOGダイヤル ※使わないらしい
+TIMER5	未使用
+TIMER6	未使用
+TIMER7	チャックPWM ※実際はフルで使っているので不要
+TIMER8	未使用
+TIMER9	TIMER0_UP_TIMER9_IRQn
+TIMER10	未使用
+TIMER11	未使用
+TIMER12	照明LEDのPWM
+TIMER13	未使用
+
+Z_PhaseTime
+Up:10560
+Up:10880
+Up:11200
+Up:11520
+Up:11840
+Up:12160
+Up:12480
+Down:377600
+prescaler:167
+Welcome NewEdger 0
+
+
+		if (b_mv_phase == PhaseExit && x_mv_phase == PhaseExit && z_mv_phase == PhaseExit) {
+
+
+x_origin = X_FEEDmm(15);	//原点から15mm
+z_origin = X_FEEDmm(30);	//原点から30mm
+
+(X) Origin=1  Position=12000	12000/15=800 step=1mm	
+(Z) Origin=1  Position=24000	24000/30=800 step=1mm
+
+
+
+#define	X_FEEDmm(mm) (int)(50.0 * (float)mm * StepMultiX)	//1mm=200 step
+#define Z_FEEDmm(mm) (int)(50.0 * (float)mm * StepMultiZ)	//1mm=200 step
+#define	X_FEEDum(um) (int)(0.05 * (float)um * StepMultiX)	//1um=0.2 step
+#define	Z_FEEDum(um) (int)(0.05 * (float)um * StepMultiZ)	//1um=0.2 step
+
+
+
+	
+int TOOL_R = 63262;		//砥石半径(um) 20251219鷲見さんのメールから
+
+
+/// ロックモータ移動 
+/// ★300stepでロック位置★
+/// ★T軸は1700ステップくらいでロックに接触する★
+
+	鷲見さんに確認した情報
+	１）厚み測定のアームの長さ							51.0mm
+	２）厚み測定のプローブ棒の直径						4.0mm
+	３）回転エンコーダの１Stepあたりの回転角			1周カウント数 
+														16016	0.022477522度=0.000392307radian
+														エンコーダRステップあたりの距離:0.02mm
+	４）トレース時回転エンコーダの基準ステップ			トレースモーターのステップ数で400
+	５）厚み測定時上下エンコーダの基準ステップ			200
+
+
+回転エンコーダ
+	時計回りで		－
+	反時計回りで	＋
+	原点復帰時にEncRを0にしている
+	トレースアームが直角になったら、EcnR= -2887	になる。これをアライメント値にする
+	
+L軸トレースモータ
+	"AlgnLis" トレースアームが直角になるときのL軸Stepをアライメントとする (2105)
+
+
+const double JIG_RADIUS = 25.0;	//ジグの半径
+const double STYLUS_RADIUS = 2.0;//スタイラスの半径 or StylusRadius
+
+EncR[151] NowX[3855] AlgnX[2926],
+
+/////////////////////////////////////
+	バグ、修正検討	情報
+/////////////////////////////////////
+
+
+１）形状トレース 最初の１０ポイント（10*16=160) 形状が乱れるので、
+	逆回転でオーバーラップしてから正回転するようにしたい
+		if (bStep == B_OVERLAP) {
+
+	//デバッグ用停止
+	IntrFlg = false;
+	
+★X,Z軸		1mm = 200step  1step = 0.005m
+
+Tステップ 2000 に対して encR -2753 になる、ってことは
+
+★	Tステップ：encR	 2000:-2753		1:-1.3765 逆は	0.726:1
+
+★X,Zステップをmmに換算	1step = 0.005mm
+
+★EncR	1step = 0.02mm
+
+★EncL	1step = 0.005mm
+
+
+xPosMin = 0;
+xPosMax = 11100;
+
+
+zPosMin = 0;
+zPosMax = 14300;
+
+		//制限チェック
+		if (x_position < xPosMin || x_position > xPosMax) {
+			sprintf(message, "X LIMIT OVER ERROR!\r\n"); Cmd_puts(message);
+			traceStatus = 1;	//エラー番号
+			TracePhaseNext(TRC_Error);
+			break;
+		}
+		
+x_motor_|z_motor_
+
+		//制限チェック
+		if (z_position < zPosMin || z_position > xPosMax) {
+			sprintf(message, "Z LIMIT OVER ERROR!\r\n"); Cmd_puts(message);
+			traceStatus = 1;	//エラー番号
+			TracePhaseNext(THI_Error);
+			break;
+		}
+
+
+	//RRデータはとりあえず使わない
+	for (int i = 0; i < 1000; ++i) {
+		inarry[i] = DramPathData[i + 1][0];
+	}

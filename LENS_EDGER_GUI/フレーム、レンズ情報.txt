@@ -1,0 +1,65 @@
+１，＜ヘッダファイル＞
+	global.h
+	＜enum＞
+	enum Side
+	{
+	    None = 0,
+	    Right = 1,
+	    Left = 2,
+	    RightAndLeft = 3,
+	    Up = 4,
+	    Down = 8,
+	    Perspective = 16,
+	};
+
+２，＜ヘッダファイル＞
+	lensdatahandler.h
+	＜変数＞
+	フィッティングハイト	double ftHeights[Side::RightAndLeft];
+	PDハイト				double pdHeights[Side::RightAndLeft];
+	EPハイト				double epHeights[Side::RightAndLeft], epWidths[Side::RightAndLeft];
+	片眼PD					double pupilDistances[Side::RightAndLeft];
+	両眼PD					double pupilTotalDistance;
+	FPD						double FPD;
+	DBL						double DBL;
+	フレームカーブR			double FCRV_R;
+	フレームカーブL			double FCRV_L;
+	R周長					double CIRC_R;
+	L周長					double CIRC_L;
+	Rラップ角				double ZTILT_R;
+	Lラップ角				double ZTILT_L;
+
+	＜アクセスのしかた＞
+	DATA_2D->DBL
+	DATA_2D->ftHeights[Side::Right]
+	DATA_2D->ftHeights[Side::Left]
+
+
+３，＜ヘッダファイル＞
+	lensdatahandler3d.h
+	＜変数＞
+	ヤゲンカーブ			double bevelCurve;
+*	前カーブ				double frontCurve;			"FrontCurve"
+*	後カーブ				double rearCurve;			"RearCurve"
+	S度数					double sphericDioptre;
+	C度数					double cylDioptre;
+*	軸度					double cylAxis;				"CylAxis"
+*	中心厚み				int centerThickness;		"CenterThickness"
+*	マテリアルサイズ		double material_diameter;	"MaterialDiameter"
+	※これらは選択されている側の情報 (*)
+
+	＜アクセスのしかた＞
+	 DATA_3D->bevelCurve;
+
+
+	(*)選択されている側を知るのは？
+４，＜ヘッダファイル＞
+	global.h
+	＜変数＞
+	Global::lensSide
+	＜アクセスのしかた＞
+	if(Global::lensSide == Side::Right){
+		//R側処理
+	}
+
+	

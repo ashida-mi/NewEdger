@@ -1,0 +1,148 @@
+<RCC>
+    <qresource prefix="/">
+        <file>images/numeric-keypad.png</file>
+        <file>images/Clampbtn.png</file>
+        <file>images/Puasebtn.png</file>
+        <file>images/Startbtn.png</file>
+        <file>images/Stopbtn.png</file>
+        <file>images/preview_mode_btn.png</file>
+        <file>images/edit_mode_btn.png</file>
+        <file>images/Numpad/Delete.png</file>
+        <file>images/Numpad/Keyboard tab.png</file>
+        <file>images/Numpad/Remove.png</file>
+        <file>images/Numpad/Space bar.png</file>
+        <file>images/cancel btn.png</file>
+        <file>images/jobs.png</file>
+        <file>images/len_prototype.png</file>
+        <file>images/circular_focus_icon.png</file>
+        <file>images/minus-icon.png</file>
+        <file>images/plus-icon.png</file>
+        <file>images/right-lens.png</file>
+        <file>images/left-lens.png</file>
+        <file>images/next.png</file>
+        <file>images/previous.png</file>
+        <file>images/trash.png</file>
+        <file>images/upload.png</file>
+        <file>images/Auto.png</file>
+        <file>images/back safety bevel.png</file>
+        <file>images/Bevel-PLA.png</file>
+        <file>images/Front safety bevel.png</file>
+        <file>images/PL.png</file>
+        <file>images/cancel-bevel.png</file>
+        <file>images/loading.png</file>
+        <file>images/logo.png</file>
+        <file>images/gear.png</file>
+        <file>images/left-side.png</file>
+        <file>images/lens-icon.png</file>
+        <file>images/right-side.png</file>
+        <file>images/server.png</file>
+        <file>images/Soft-off.png</file>
+        <file>images/tools.png</file>
+        <file>fonts/Meiryo.ttf</file>
+        <file>images/edit_mode_arrow_down.png</file>
+        <file>images/edit_mode_arrow_down_active.png</file>
+        <file>images/edit_mode_arrow_left.png</file>
+        <file>images/edit_mode_arrow_left_active.png</file>
+        <file>images/edit_mode_arrow_offset.png</file>
+        <file>images/edit_mode_arrow_offset_active.png</file>
+        <file>images/edit_mode_arrow_offset_right.png</file>
+        <file>images/edit_mode_arrow_right.png</file>
+        <file>images/edit_mode_arrow_right_active.png</file>
+        <file>images/edit_mode_arrow_up.png</file>
+        <file>images/edit_mode_arrow_up_active.png</file>
+        <file>images/len_edit_mode_size_adjuster.png</file>
+        <file>images/len_edit_mode_size_adjuster_minus.png</file>
+        <file>images/len_edit_mode_size_adjuster_plus.png</file>
+        <file>images/len_edit_mode_size_adjuster_value.png</file>
+        <file>images/len_edit_mode_size_adjuster_value-old.png</file>
+        <file>images/lens-adaptor.png</file>
+        <file>images/Back Safety Bevels/1.png</file>
+        <file>images/Back Safety Bevels/2.png</file>
+        <file>images/Back Safety Bevels/0.png</file>
+        <file>images/Frame Polish Types/Polish_Off.png</file>
+        <file>images/Frame Polish Types/Polish_On.png</file>
+        <file>images/Frame Types/Bevel-Metal.png</file>
+        <file>images/Frame Types/Bevel-PLA.png</file>
+        <file>images/Frame Types/Flat.png</file>
+        <file>images/Frame Types/Groove.png</file>
+        <file>images/Front Safety Bevels/0.png</file>
+        <file>images/Front Safety Bevels/1.png</file>
+        <file>images/Front Safety Bevels/2.png</file>
+        <file>images/Material Types/HI.png</file>
+        <file>images/Material Types/PC.png</file>
+        <file>images/Material Types/PL.png</file>
+        <file>images/Material Types/TR.png</file>
+        <file>images/Operation Types/Auto.png</file>
+        <file>images/Operation Types/Semi.png</file>
+        <file>images/Soft Types/Soft-off.png</file>
+        <file>images/Soft Types/Soft.png</file>
+        <file>images/center.png</file>
+        <file>images/edit_3d_mode_btn.png</file>
+        <file>images/4SideView.png</file>
+        <file>images/PerspectiveView.png</file>
+        <file>images/ShapeEdit.png</file>
+        <file>images/ShapeCompare.png</file>
+        <file>images/YagenPosition.png</file>
+        <file>images/Tanmen Detail/Base curve.png</file>
+        <file>images/Tanmen Detail/Circumference.png</file>
+        <file>images/Tanmen Detail/Form angle.png</file>
+        <file>images/Tools/Details.png</file>
+        <file>images/Tools/Finish_ V bevel.png</file>
+        <file>images/Tools/Glass Roughing.png</file>
+        <file>images/Tools/Groove.png</file>
+        <file>images/Tools/Plastic Roughing.png</file>
+        <file>images/Tools/Polish_ Flat.png</file>
+        <file>images/Tools/Polish_ V bevel.png</file>
+        <file>images/Tools/Safety_ Lower.png</file>
+        <file>images/Tools/Safety_ Upper.png</file>
+        <file>images/Tools/Finish_ Flat.png</file>
+        <file>images/Tools/Add tool.png</file>
+        <file>images/Tools/Return.png</file>
+        <file>images/Tools/SaveDetails.png</file>
+        <file>images/brand.png</file>
+        <file>images/Settings/brightness.png</file>
+        <file>images/Settings/information.png</file>
+        <file>images/Settings/language.png</file>
+        <file>images/Settings/software_update.png</file>
+        <file>images/Settings/sound.png</file>
+        <file>images/Settings/time.png</file>
+        <file>images/Settings/arrow.png</file>
+        <file>images/Settings/maxB.png</file>
+        <file>images/Settings/maxS.png</file>
+        <file>images/Settings/minB.png</file>
+        <file>images/Settings/minS.png</file>
+        <file>images/Settings/com.png</file>
+        <file>images/Settings/blank.png</file>
+        <file>images/Material Types/GL.png</file>
+        <file>images/Tools/replace.png</file>
+        <file>images/PolishOn.png</file>
+        <file>images/Tools/Details/Finish_ Flat_Detail.png</file>
+        <file>images/Tools/Details/Finish_ V bevel_Detail.png</file>
+        <file>images/Tools/Details/Glass Roughing_Detail.png</file>
+        <file>images/Tools/Details/Groove_Detail.png</file>
+        <file>images/Tools/Details/Plastic Roughing_Detail.png</file>
+        <file>images/Tools/Details/Polish_ Flat_Detail.png</file>
+        <file>images/Tools/Details/Polish_ V bevel_Detail.png</file>
+        <file>images/Tools/Details/Safety_ Lower_Detail.png</file>
+        <file>images/Tools/Details/Safety_ Upper_Detail.png</file>
+        <file>images/Bevel Ratio/Groove_From Back.png</file>
+        <file>images/Bevel Ratio/Groove_From Front.png</file>
+        <file>images/Bevel Ratio/Groove_Manual.png</file>
+        <file>images/Bevel Ratio/Groove_Ratio.png</file>
+        <file>images/Bevel Ratio/V_From Back.png</file>
+        <file>images/Bevel Ratio/V_From Front.png</file>
+        <file>images/Bevel Ratio/V_Manual.png</file>
+        <file>images/Bevel Ratio/V_Ratio.png</file>
+        <file>images/Lens Types/1. Circle Focus.png</file>
+        <file>images/Lens Types/2. Double.png</file>
+        <file>images/Lens Types/3. Single.png</file>
+        <file>images/Lens Types/4. Renti.png</file>
+        <file>images/Lens Types/5. Cata.png</file>
+        <file>images/add_new_job.png</file>
+        <file>images/Numpad/clear_all_btn.png</file>
+        <file>images/lens_switch_optical_center.png</file>
+        <file>images/lens_switch_frame_center.png</file>
+        <file>images/Retouchbtn.png</file>
+        <file>images/Operation Types/Manual.png</file>
+    </qresource>
+</RCC>

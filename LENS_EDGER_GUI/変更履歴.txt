@@ -1,0 +1,284 @@
+これは、２０２５年10月16の12時にゲットしたものです
+
+ゲットしてから芦田が変更したソースは下記
+
+<src>
+	global.h
+	
+	<comm>
+		なし
+
+	<gui>
+		lenseditor3d.cpp
+		lenseditor3d.h
+		lens3dpreviewer.cpp
+		mainwindow.cpp
+		lens2dviewer.cpp
+		
+	<mecha>
+		mecha_change.cpp
+		
+	<util>
+		lensdatahandler3d.cpp
+		lensdatahandler3d.h
+		utils.cpp
+		utils.h
+
+<ui>
+	lens_3d_editor.ui
+
+///////////////////////////////////////////
+2025年10月17日 16時現在、開発クローズした。
+
+１６日の１２時から上記までで変更されたソースは下記、、、
+
+<db>
+	settings.json			コピー済
+
+<src>
+	<gui>
+		mainwindow.h
+		mainwindow.cpp
+		settings.cpp
+		settings.h
+
+	<mecha>
+		mecha.cpp
+		mecha_change.h
+		mecha_change.cpp
+
+	<util>
+		alignmentdb.cpp
+
+//////////////////////////////////////////////
+
+■2025年12月23日
+	玉すり機の粗削り速度改善計画のために、これをベースに改造を始める
+
+	まずは、下記の切削アルゴリズムを移植する
+	C:\Users\VAIO\Documents\Visual Studio 2012\Projects\CuttingAlgorithm\CuttingAlgorithm
+	の関数	SearchCuttingPoint()
+
+■2026年1月5日
+	切削量の計算ファンクションを組み込んだ、CalcCutAmount()
+	入力は、umと実数のmmに合わせた。でないとVmの値がVSのと違っているので・・・
+	データ長は、1000ポイントを全部1600 に拡張した。
+	マテリアルサイズを画面から設定できるようにした。//20260105	で検索できる
+
+
+■2026年1月6日
+   //pupil_intersect_idx = -1 になって例外が発生することがあるのでとりあえず対策した。原因は不明なので要調査
+    if(pupil_intersect_idx < 0) {
+        QMessageBox::warning(this, "Error", "pupil_intersect_idx is (-1)");
+        return;
+    }
+
+
+■2026年1月20日
+	★２D描画の問題点
+		１）FPDが書かれていない。←DBLが書かれているのでこれはOK
+		２）HBOX、VBOXはどこに書かれている？ ←3D画面のAサイズ、Bサイズに書かれている
+	★切削負荷計算の問題点★
+		１）PD,DTが考慮されていない。
+		２）光芯、枠芯が考慮されていない
+
+■2026年2月11日
+	光芯の時、PD,DTを反映するようにした
+
+■2026年2月12日
+	・光芯、枠芯の切り替えの初期値を光芯にした。また切り替え時にメッセージを出すようにした
+
+	・PD,DT,はパラメータから読み出すようになっていたので、暫定処置として、HBOX、VBOX、DBLを見て、PD,DT=0にした
+  		→VCAから読み出すようにした
+    	//ここでPD,DTをパラメータから読み出している これは間違い VCAから読み出すべき
+
+	・PD,DT,DBLの数値表示、小数点の桁数の規制がなかったので、小数点１位までとした
+		showFrameParams()	STR -> STRF1
+
+
+■2026年2月18日
+	・スタートボタンを押したらとりあえずディスイネーブルにする。
+	でないと押されたかどうかわからないので
+
+	・AXを角度入力しても、ラジアン表示になるバグを修正
+
+	・切削時間係数が、一桁で運用するようになったので１０倍細かく制御できるようにした。
+      旧）	double speedFactor = (double)roughCutTimeEffect / 100.0;
+	      	tTmp[i] = (int)((double)tTmp[i] * 0.7 * speedFactor) * 1000;
+
+      新） 	double speedFactor = (double)roughCutTimeEffect;
+	      	tTmp[i] = (int)((double)tTmp[i] * 0.7 * speedFactor);
+
+	★なので、旧よりも１０倍大きな係数で同じになる
+
+■2026年2月19日
+	・計算時間を計測してtoast()で表示するようにした。
+	・切削時間をtoast()で表示するようにした。
+	・スタートボタンを押したらすぐにディスイネーブルにする。（昨日のはUIリフレッシュが効いていなかったので効くようにした）
+	・選択されている側のパス計算をするようにした（いままではR側固定だった）
+	・DOS環境でトレーサーを接続してVCA通信とJOBに記録されることを確認した
+	・RPi環境でトレーサーを接続してVCA通信とJOBに記録されることを確認した
+		「Mode」と「Status」は何も表示されないが、得に影響がないのでそのまま
+	・パス、負荷計算に時間の時間かかる件を調査
+		ラズパイだと、通常形状で２秒くらい、カニ目だと１１秒かかる
+
+■2026年2月20日
+	・パス、負荷計算に時間の時間かかる件を調査
+		・形状を回転させる処理を1/4にしたけど、あまり効果なし
+		・サインコサイン計算をテーブルにしたけど、あまり効果なし
+		・原因は、単純な探索処理の回数が、形状によって莫大な回数になることであった
+		・変化のステップ数を１にしていたが、これを増やすと処理時間が短くなることが分かった
+			 int PITCH = 5;
+
+■2026年2月24日
+	・パス、負荷計算に時間の時間かかる件を調査
+		PITCH = 20;にしたら劇的に小さくなった	Calculation time:  694 ms
+	・ツールパス生成のとき砥石の傾きを入れていなかったバグ修正	"TOOL_R * cos(TOOL_ANGLE)"
+	・仕上げ代を引いて足してたバグを修正（プラマイゼロ）
+	・ツールパス設定値に数値以外ははいらないようにした
+	・ツールパス設定値が０以下のときはエラーになるようにした
+	
+	☆バグ情報：1) 切削負荷1400から段階で小さくしているがＬ側の時に効かない ★再現しなくなった
+				2) 仕上のときにだいぶん削る（サイズが合っていない）★上記のバグ修正で治ったと思う
+
+★突入速度を下記にする
+	tbase(T)= -1580+520T+8.3T^3
+	tms=tbase(T)×100α
+	α＝100が最適値　50~150ぐらいを想定しています。
+
+
+■2026年2月28日
+Gitをプルした（昨晩、鷲見さんがアップしているはず）
+
+	Fast-forward
+	 src/mecha/cm_data.cpp  |  17 +++++++
+	 src/mecha/cmif.h       |  38 +++++++++++-----
+	 src/mecha/mecha.cpp    | 120 ++++++++++++++++++++++++++++++++++++++++++++++---
+	 src/mecha/mecha.h      |  14 ++++++
+	 src/mecha/toolpath.cpp |   9 ++++
+	 src/mecha/toolpath.h   |  11 ++++-
+	 6 files changed, 191 insertions(+), 18 deletions(-)
+
+
+■2026年3月2日
+	・こちらの装置に基板をセットして、ラズパイをセットして同じソフトを入れる
+	ヤゲンが立たないので、メカソフトを27日のに戻す	src_ui_20260227B.zip
+
+	・スピンドルインバーターが動かない。鷲見さんが対応中
+
+■2026年3月9日
+	★バグ
+	・2D画面でPD,DTを変更してもメカの送信しない	mecha_value_parameter()
+		→調査してみたら送信していた
+
+	・DB画面を呼び出したときに	LensDataHandler::LensDataHandler() を何回も呼んでいた
+		→修正した	LensDataHandler::LensDataHandler() , LensEditor::initData()
+		DBに存在するShapeデータ毎にインスタンスを生成（コンストラクタを実行）している
+		それはなぜか不明だが、そのたびにメカにPD,DTを送信していたため。
+		
+	・select,value パラメータすべてをＵＩで確認できるようにテーブルウエジット追加した
+
+	・DB画面のShape一覧。ヘッダの文字と内容が一致していない
+
+
+■2026年3月10日
+	・切削パスのデータに移動平均を実行するようにした。負荷計算結果も滑らかになった
+	・DB画面のShape一覧。削除ボタンがなくなっていたのを復活させた
+	・切削速度係数にもう一つ係数を追加して、累乗をかけるようにした "係数B"
+		速度係数は、7～10 (0.07-0.10) くらいが適正限界らしい	0.1 x 0.7 = 0.07
+		「速度」=「モーメント付体積」 X 「係数A」＾「係数B」
+	・パラメータテーブルのクローンをつくって何が変更されたか分かるようにした
+
+
+■2026年3月11日
+	・ヤゲン位置の調整。上下ボタンのアイコンがラズパイでは表示が小さいので、既存の△アイコンを使うようにした
+	・
+	バグ★2D、3D画面を切り替えるとヤゲン位置が勝手に0.1ずつ大きくなる。プラスレンズのとき
+
+
+■2026年3月12日
+	・ValueR(L)_PD	と	ValueR(L)_EPD	は同じである必要があるのに、２D画面で?PDを変更してもValueR_EPDだけにしか反映されなかった
+	→両方同じように設定することにした //20260312
+
+
+■2026年5月13日
+	・GDメカソフト刷新に合わせて、新規でQt作成する
+	"C:\Users\VAIO\Documents\Qt\LENS_EDGER_GUI" 		を全コピーして
+	"C:\Users\VAIO\Documents\Qt\LENS_EDGER_GUI_Next"	を作る
+	★ビルドしたら前のディレクトリがデフォルトになるので"lens-edger-gui.pro.user"
+	★を書き換えてデフォルトディレクトリも変更すること
+
+
+■2026年8月26日
+	 emit mcuWorker->dataWriter(ba); //ここで例外が発生する @@@@ 20260826
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	in_rr[], toolpath_x[],toolpath_z[],toolpath_t[]
+	Global::ToolPathAry[1010][4]
+
+
+    static QElapsedTimer timer;
+    qint64 elapsedMs;   //経過時間
+
+    switch (SDataSendSeq)
+    {
+        //最初のレコード送信
+    case SDataSendSeqBegin:
+        timer.start(); // 計測開始
+	5160 3870
+
+
+nt Global::SampleThick[][2] =
+
+thickDataAsci Len= 10672
+
+thick E= "IloAAPlZAA
+AA1VUAANVVAAA=\r\n" 0
+RECORD_LEN: 10690 Total Time(ms): 2401
+
+
+			//下面測定モードなら<<<終わり>>>
+			else {
+				ThickPhaseNext(THI_TraceDone);
+			}
+
+
+
+
+
+//ラズパイからデータを転送するコマンド
+>scp user@192.168.1.246:/home/user/Desktop/DebugToolPass_1.csv .
+
+//ラズパイからアプリを転送するコマンド
+scp user@192.168.1.101:/home/user/Documents/Lens-Generator/build/bin/lens-edger-guiD .
+scp user@192.168.1.101:/home/user/Documents/Lens-Generator/build/bin/DebugToolPass_1.csv .
+	
+
+encR Drift: [355,-78]
+encR  MAX:409, MIN:49	Lap time[8042]ms
+encR  MAX:407, MIN:49	Lap time[8072]ms
+encR  MAX:246, MIN:67	Lap time[7557]ms

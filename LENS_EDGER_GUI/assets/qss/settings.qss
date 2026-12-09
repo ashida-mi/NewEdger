@@ -1,0 +1,19 @@
+.submenu{
+    background: #FFFFFF;
+    border-radius: 5px;
+    color: black;
+}
+
+.subWidget {
+    background: #F6F6F6;
+}
+
+#tabWidget QFrame[frameShape="4"]{
+    background-color: #9E9E9E;
+    max-height: 1px;
+}
+
+#tabWidget QFrame[frameShape="5"] {
+    background-color: #9E9E9E;
+    max-width:1px;
+}

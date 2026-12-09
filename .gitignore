@@ -1,0 +1,51 @@
+# ==========================================
+# Visual Studio (GD32) 関連の除外設定
+# ==========================================
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+build/
+Build/
+*.obj
+*.o
+*.d
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.map
+*.bin
+*.hex
+*.elf
+*.axf
+
+# ==========================================
+# Qt Creator (LENS_EDGER_GUI) 関連の除外設定
+# ==========================================
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+*.moc
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+Makefile*
+!Makefile
+*.autosave
+build-*
+CMakeLists.txt.user*
+
+# ==========================================
+# OS / その他共通の除外設定
+# ==========================================
+.DS_Store
+Thumbs.db
+*.zip

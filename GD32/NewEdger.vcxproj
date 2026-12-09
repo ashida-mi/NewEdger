@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Build|x64">
+      <Configuration>Build</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{0BB601DF-4DDA-4D72-B72A-7D9215D3E582}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectName>NewEdger</ProjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Build|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="Shared" />
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Build|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Build|x64'">
+    <NMakeBuildCommandLine>make</NMakeBuildCommandLine>
+    <NMakeOutput>DryEdger.elf</NMakeOutput>
+    <NMakeCleanCommandLine>make clean</NMakeCleanCommandLine>
+    <NMakePreprocessorDefinitions>GD32F450;USE_STDPERIPH_DRIVER;__GNUC__</NMakePreprocessorDefinitions>
+    <NMakeIncludeSearchPath>.;.\lib\CMSIS;.\lib\RTT;.\lib\CMSIS\GD\GD32F4xx\Include;.\lib\GD32F4xx_standard_peripheral\Include;.\lib\lvgl;.\lib\fatfs;.\lib\GD32F4xx_usb_library;.\lib\GD32F4xx_usb_library\ustd\common;.\lib\GD32F4xx_usb_library\ustd\class\msc;.\lib\GD32F4xx_usb_library\driver\Include;.\lib\GD32F4xx_usb_library\host\core\Include;.\lib\GD32F4xx_usb_library\host\class\msc\Include;.\lib\TMC2130</NMakeIncludeSearchPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup />
+  <ItemGroup>
+    <ClCompile Include="Base64.c" />
+    <ClCompile Include="chuck.c" />
+    <ClCompile Include="common.c" />
+    <ClCompile Include="drv_i2c_soft.c" />
+    <ClCompile Include="eeprom.c" />
+    <ClCompile Include="Inverter.c" />
+    <ClCompile Include="Job.c" />
+    <ClCompile Include="lib\fatfs\diskio.c" />
+    <ClCompile Include="lib\TMC2130\TMC2130.c" />
+    <ClCompile Include="delay.c" />
+    <ClCompile Include="drv_adc.c" />
+    <ClCompile Include="drv_chuck.c" />
+    <ClCompile Include="drv_clock.c" />
+    <ClCompile Include="drv_digital.c" />
+    <ClCompile Include="drv_enc.c" />
+    <ClCompile Include="drv_sdram.c" />
+    <ClCompile Include="drv_serial.c" />
+    <ClCompile Include="drv_tmc.c" />
+    <ClCompile Include="Main.c" />
+    <ClCompile Include="mecha.c" />
+    <ClCompile Include="motor.c" />
+    <ClCompile Include="MyFunc.c" />
+    <ClCompile Include="Rpicmd.c" />
+    <ClCompile Include="SampleData.c" />
+    <ClCompile Include="stylus2.c" />
+    <ClCompile Include="Testcmd.c" />
+    <ClCompile Include="Xmodem.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Base64.h" />
+    <ClInclude Include="chuck.h" />
+    <ClInclude Include="common.h" />
+    <ClInclude Include="eeprom.h" />
+    <ClInclude Include="Inverter.h" />
+    <ClInclude Include="Job.h" />
+    <ClInclude Include="lib\TMC2130\TMC2130.h" />
+    <ClInclude Include="board.h" />
+    <ClInclude Include="delay.h" />
+    <ClInclude Include="drv_adc.h" />
+    <ClInclude Include="drv_chuck.h" />
+    <ClInclude Include="drv_clock.h" />
+    <ClInclude Include="drv_digital.h" />
+    <ClInclude Include="drv_enc.h" />
+    <ClInclude Include="drv_i2c.h" />
+    <ClInclude Include="drv_sdram.h" />
+    <ClInclude Include="drv_serial.h" />
+    <ClInclude Include="drv_tmc.h" />
+    <ClInclude Include="mecha.h" />
+    <ClInclude Include="motor.h" />
+    <ClInclude Include="MyFunc.h" />
+    <ClInclude Include="Rpicmd.h" />
+    <ClInclude Include="SampleData.h" />
+    <ClInclude Include="stylus2.h" />
+    <ClInclude Include="Testcmd.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
