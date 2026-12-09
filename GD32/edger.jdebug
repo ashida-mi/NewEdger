@@ -28,8 +28,7 @@ void OnProjectLoad (void) {
   Project.SetTIFSpeed ("4 MHz");
   Debug.SetResetMode (RM_RESET_AND_RUN);
   Project.ConfigSemihosting ("ModeSVC=1");
-  //Project.AddPathSubstitute ("C:\Users\user\Documents\GitHub\Compile\TracerApp_V200", "$(ProjectDir)");
-  Project.AddPathSubstitute ("C:\Users\user\Documents\GitHub\Compile\TracerApp_V201", "$(ProjectDir)");
+  Project.AddPathSubstitute ("C:\Users\VAIO\Documents\NewEdger\GD32", "$(ProjectDir)");
   Project.AddSvdFile ("$(InstallDir)/Config/CPU/Cortex-M4F.svd");
   Project.AddSvdFile ("C:/keil/packs/GigaDevice/GD32F4xx_DFP/3.0.0/SVD/GD32F4xx.svd");
   //

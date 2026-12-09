@@ -295,7 +295,7 @@ Discarded input sections
  .debug_rnglists
                 0x00000000       0x21 Xmodem.o
  .debug_line    0x00000000      0x393 Xmodem.o
- .debug_str     0x00000000      0x2e7 Xmodem.o
+ .debug_str     0x00000000      0x2db Xmodem.o
  .comment       0x00000000       0x47 Xmodem.o
  .debug_frame   0x00000000       0x88 Xmodem.o
  .ARM.attributes
@@ -647,7 +647,7 @@ Discarded input sections
  .debug_rnglists
                 0x00000000       0xef lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_fmc.o
  .debug_line    0x00000000      0x8d7 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_fmc.o
- .debug_str     0x00000000      0x59c lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_fmc.o
+ .debug_str     0x00000000      0x590 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_fmc.o
  .comment       0x00000000       0x47 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_fmc.o
  .debug_frame   0x00000000      0x544 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_fmc.o
  .ARM.attributes
@@ -755,7 +755,7 @@ Discarded input sections
  .debug_rnglists
                 0x00000000       0xf3 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_i2c.o
  .debug_line    0x00000000      0x7a0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_i2c.o
- .debug_str     0x00000000      0xdba lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_i2c.o
+ .debug_str     0x00000000      0xdae lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_i2c.o
  .comment       0x00000000       0x47 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_i2c.o
  .debug_frame   0x00000000      0x5f8 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_i2c.o
  .ARM.attributes
@@ -1388,7 +1388,7 @@ Discarded input sections
  .debug_rnglists
                 0x00000000       0xac lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_tli.o
  .debug_line    0x00000000      0x782 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_tli.o
- .debug_str     0x00000000      0xafd lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_tli.o
+ .debug_str     0x00000000      0xaf1 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_tli.o
  .comment       0x00000000       0x47 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_tli.o
  .debug_frame   0x00000000      0x3fc lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_tli.o
  .ARM.attributes
@@ -1447,7 +1447,7 @@ Discarded input sections
  .debug_rnglists
                 0x00000000       0x8c lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_pmu.o
  .debug_line    0x00000000      0x55e lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_pmu.o
- .debug_str     0x00000000      0x7ca lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_pmu.o
+ .debug_str     0x00000000      0x7be lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_pmu.o
  .comment       0x00000000       0x47 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_pmu.o
  .debug_frame   0x00000000      0x300 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_pmu.o
  .ARM.attributes
@@ -1646,7 +1646,7 @@ Discarded input sections
  .debug_rnglists
                 0x00000000       0x54 lib/TMC2130/TMC2130.o
  .debug_line    0x00000000      0x50d lib/TMC2130/TMC2130.o
- .debug_str     0x00000000      0x46e lib/TMC2130/TMC2130.o
+ .debug_str     0x00000000      0x462 lib/TMC2130/TMC2130.o
  .comment       0x00000000       0x47 lib/TMC2130/TMC2130.o
  .debug_frame   0x00000000      0x1b8 lib/TMC2130/TMC2130.o
  .ARM.attributes
@@ -5609,48 +5609,48 @@ LOAD C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../li
  .debug_line    0x0001633e      0xa70 lib/RTT/SEGGER_RTT.o
 
 .debug_line_str
-                0x00000000      0x295
+                0x00000000      0x289
  .debug_line_str
-                0x00000000      0x295 lib/CMSIS/GD/GD32F4xx/Source/GCC/startup_stm32f429_439xx.o
-                                 0x6d (size before relaxing)
+                0x00000000      0x289 lib/CMSIS/GD/GD32F4xx/Source/GCC/startup_stm32f429_439xx.o
+                                 0x61 (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_addsubdf3.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_addsubdf3.o)
                                  0xec (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_muldivdf3.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_muldivdf3.o)
                                  0xec (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_cmpdf2.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_cmpdf2.o)
                                  0xec (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_fixdfsi.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_fixdfsi.o)
                                  0xec (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_fixunsdfsi.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_fixunsdfsi.o)
                                  0xec (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_truncdfsf2.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_truncdfsf2.o)
                                  0xec (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_aeabi_uldivmod.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_aeabi_uldivmod.o)
                                  0xe7 (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_dvmd_tls.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_dvmd_tls.o)
                                  0xeb (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-strcmp.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-strcmp.o)
                                 0x100 (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-memcpy.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-memcpy.o)
                                 0x101 (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-strlen.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-strlen.o)
                                 0x100 (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-memchr.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard\libg.a(libc_a-memchr.o)
                                  0xfa (size before relaxing)
  .debug_line_str
-                0x00000295        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_unorddf2.o)
+                0x00000289        0x0 C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/15.3.1/thumb/v7e-m+fp/hard\libgcc.a(_arm_unorddf2.o)
                                  0xec (size before relaxing)
 
 .debug_info     0x00000000    0x225f5
@@ -5819,87 +5819,87 @@ LOAD C:/Program Files/Arm/GNU Toolchain mingw-w64-x86_64-arm-none-eabi/bin/../li
  .debug_aranges
                 0x00001bd0      0x138 lib/RTT/SEGGER_RTT.o
 
-.debug_str      0x00000000     0xaef2
- .debug_str     0x00000000     0xaef2 lib/CMSIS/GD/GD32F4xx/Source/GCC/startup_stm32f429_439xx.o
-                                 0x89 (size before relaxing)
- .debug_str     0x0000aef2        0x0 Main.o
-                               0x104c (size before relaxing)
- .debug_str     0x0000aef2        0x0 delay.o
-                                0x2d0 (size before relaxing)
- .debug_str     0x0000aef2        0x0 Testcmd.o
-                               0x1de1 (size before relaxing)
- .debug_str     0x0000aef2        0x0 mecha.o
-                               0x2a1b (size before relaxing)
- .debug_str     0x0000aef2        0x0 MyFunc.o
-                               0x10ec (size before relaxing)
- .debug_str     0x0000aef2        0x0 motor.o
-                                0x919 (size before relaxing)
- .debug_str     0x0000aef2        0x0 common.o
-                                0x9b0 (size before relaxing)
- .debug_str     0x0000aef2        0x0 Inverter.o
-                                0x7c1 (size before relaxing)
- .debug_str     0x0000aef2        0x0 chuck.o
-                                0xbb5 (size before relaxing)
- .debug_str     0x0000aef2        0x0 Job.o
-                               0x19ae (size before relaxing)
- .debug_str     0x0000aef2        0x0 SampleData.o
-                                0x22a (size before relaxing)
- .debug_str     0x0000aef2        0x0 Base64.o
-                                0x1ab (size before relaxing)
- .debug_str     0x0000aef2        0x0 Rpicmd.o
-                               0x148d (size before relaxing)
- .debug_str     0x0000aef2        0x0 eeprom.o
-                                0xbc7 (size before relaxing)
- .debug_str     0x0000aef2        0x0 stylus2.o
-                                0x245 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_dbg.o
-                                0x3b5 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_dma.o
-                                0x7d6 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_exti.o
-                                0x414 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_gpio.o
-                                0x698 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_misc.o
-                                0x3ba (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_rcu.o
-                               0x1683 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_rtc.o
-                                0x8c5 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_spi.o
-                                0xa25 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_syscfg.o
-                                0x66c (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_timer.o
-                               0x10d1 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_usart.o
-                                0xf14 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_exmc.o
-                                0xd3c (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_adc.o
-                                0xb5c (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/CMSIS/GD/GD32F4xx/Source/system_gd32f4xx.o
-                                0x309 (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_sdram.o
-                                0x790 (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_tmc.o
-                               0x1367 (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_enc.o
-                                0xc98 (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_clock.o
-                                0x6cf (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_digital.o
-                                0xfa5 (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_i2c_soft.o
-                                0x8cc (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_serial.o
-                               0x104a (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_adc.o
-                                0x825 (size before relaxing)
- .debug_str     0x0000aef2        0x0 drv_chuck.o
-                                0x745 (size before relaxing)
- .debug_str     0x0000aef2        0x0 lib/RTT/SEGGER_RTT.o
-                                0x67c (size before relaxing)
+.debug_str      0x00000000     0xaee6
+ .debug_str     0x00000000     0xaee6 lib/CMSIS/GD/GD32F4xx/Source/GCC/startup_stm32f429_439xx.o
+                                 0x7d (size before relaxing)
+ .debug_str     0x0000aee6        0x0 Main.o
+                               0x1040 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 delay.o
+                                0x2c4 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 Testcmd.o
+                               0x1dd5 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 mecha.o
+                               0x2a0f (size before relaxing)
+ .debug_str     0x0000aee6        0x0 MyFunc.o
+                               0x10e0 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 motor.o
+                                0x90d (size before relaxing)
+ .debug_str     0x0000aee6        0x0 common.o
+                                0x9a4 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 Inverter.o
+                                0x7b5 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 chuck.o
+                                0xba9 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 Job.o
+                               0x19a2 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 SampleData.o
+                                0x21e (size before relaxing)
+ .debug_str     0x0000aee6        0x0 Base64.o
+                                0x19f (size before relaxing)
+ .debug_str     0x0000aee6        0x0 Rpicmd.o
+                               0x1481 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 eeprom.o
+                                0xbbb (size before relaxing)
+ .debug_str     0x0000aee6        0x0 stylus2.o
+                                0x239 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_dbg.o
+                                0x3a9 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_dma.o
+                                0x7ca (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_exti.o
+                                0x408 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_gpio.o
+                                0x68c (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_misc.o
+                                0x3ae (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_rcu.o
+                               0x1677 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_rtc.o
+                                0x8b9 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_spi.o
+                                0xa19 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_syscfg.o
+                                0x660 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_timer.o
+                               0x10c5 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_usart.o
+                                0xf08 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_exmc.o
+                                0xd30 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/GD32F4xx_standard_peripheral/Source/gd32f4xx_adc.o
+                                0xb50 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/CMSIS/GD/GD32F4xx/Source/system_gd32f4xx.o
+                                0x2fd (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_sdram.o
+                                0x784 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_tmc.o
+                               0x135b (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_enc.o
+                                0xc8c (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_clock.o
+                                0x6c3 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_digital.o
+                                0xf99 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_i2c_soft.o
+                                0x8c0 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_serial.o
+                               0x103e (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_adc.o
+                                0x819 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 drv_chuck.o
+                                0x739 (size before relaxing)
+ .debug_str     0x0000aee6        0x0 lib/RTT/SEGGER_RTT.o
+                                0x670 (size before relaxing)
 
 .debug_rnglists
                 0x00000000     0x1672
