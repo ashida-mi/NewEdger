@@ -4,6 +4,10 @@
 
 bool Global::InitialSequence = false;
 int Global::AlignmentStatus = 0;
+int Global::ManualCalibReady = 0;
+int Global::ManualCalibPosSeq = 0;
+double Global::ManualCalibDx = 0.0;
+double Global::ManualCalibDz = 0.0;
 Side Global::lensSide = DEFAULT_LENS_SIDE;
 bool Global::isFrameCenterMode = true; //false=枠芯、true=光芯
 ShowHeightType Global::showHeightType = ShowFTHeight;

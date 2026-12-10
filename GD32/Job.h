@@ -43,6 +43,11 @@ extern int JobAlgnState;
 extern int JobTraceState;
 extern int JobThickTrcState;
 
+//UI manual wheel calibration (ALGNM/ALGNJ/ALGNE/ALGNC) 2026-12-10
+extern bool UiManualCalib;		//true: manual calibration from UI (no JOG dial)
+extern volatile int UiCalibReq;	//0:none 1:jog 2:end(save) 3:cancel
+extern volatile int UiCalibAxis;	//0:X 1:Z
+extern volatile int UiCalibUm;	//jog amount (um, signed)
 extern int StopFlag;		//停止フラグ
 //extern int NumberOfCut;		//規定カット数
 //extern int CutLapCount;		//何回目のカットか

@@ -116,7 +116,12 @@ class Global
 {
 public:
     static bool InitialSequence;
-    static int AlignmentStatus;
+    static int AlignmentStatus;     //0:実行中 1:完了 -1:エラー 2:取消し(マニュアル)
+    //砥石マニュアルキャリブレーション（ALGNM）2026-12-10
+    static int ManualCalibReady;    //1: "ALGN_READY" を受信（キャリブレーション位置に着いた）
+    static int ManualCalibPosSeq;   //"ALGN_POS" を受信するたびに +1
+    static double ManualCalibDx;    //開始位置からのX移動量(mm)
+    static double ManualCalibDz;    //開始位置からのZ移動量(mm)
     static Side lensSide;
     static bool isFrameCenterMode;
     static ShowHeightType showHeightType;

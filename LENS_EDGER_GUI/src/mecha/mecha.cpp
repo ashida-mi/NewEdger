@@ -1315,6 +1315,22 @@ void CommandAnalysis(QString mes)
         //Valueパラメータをメカから受信したときの処理
         valueDataReceive(mes);
     }
+    //砥石マニュアルキャリブレーション（ALGNM）2026-12-10
+    else if(mes.startsWith("ALGN_READY")) {
+        Global::ManualCalibReady = 1;       //キャリブレーション位置に着いた
+    }
+    else if(mes.startsWith("ALGN_POS,")) {
+        //"ALGN_POS,dX,dZ" 開始位置からの移動量(mm)
+        QStringList p = mes.trimmed().split(",");
+        if (p.size() >= 3) {
+            Global::ManualCalibDx = p[1].toDouble();
+            Global::ManualCalibDz = p[2].toDouble();
+        }
+        Global::ManualCalibPosSeq += 1;
+    }
+    else if(mes.startsWith("ALGN_CANCEL")) {
+        Global::AlignmentStatus = 2;        //取消し（記録なし）
+    }
     else if(mes.startsWith("ALGN_DONE")) {
         //アライメント完了をメカから受信したときの処理
         Global::AlignmentStatus = 1;  //グローバル変数をOK

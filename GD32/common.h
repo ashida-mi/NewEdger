@@ -23,7 +23,8 @@
 
 //サクションカップの高さの差（ジグ=3.2mm、実際の=2.8mm）
 //#define DIFF_SUCTIONCUP (double)0.0
-  #define DIFF_SUCTIONCUP (double)0.5 
+//#define DIFF_SUCTIONCUP (double)0.5 
+  #define DIFF_SUCTIONCUP (double)0.4 	//ジグとサクションカップの高さの差(mm)。0.5→0.4 2026-12-10（変えたら厚みアライメントと砥石キャリブレーションをやり直す）
 
 #define POLOSH_LAP 3		 //テスト ポリッシュは３回
 #define POLOSH_ALLOWANCE 100 //テスト ポリッシュ取り代 um

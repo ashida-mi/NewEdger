@@ -2,6 +2,12 @@
 #include <QScrollArea>
 #include <QFormLayout>
 #include <QDialogButtonBox>
+#include <QMessageBox>
+#include <QTimer>
+#include <QRadioButton>
+#include <QButtonGroup>
+#include <QGridLayout>
+#include <QElapsedTimer>
 #include <memory>
 #include <vector>
 
@@ -12,9 +18,11 @@
 #include "alignmentdlg.h"
 #include "../utils/utils.h"
 #include "../utils/tooldb.h"
+#include "../utils/toolcutparam.h"   //ROUGH_SPEED_STEP
 #include "../utils/alignmentdb.h"
 #include "../mecha/cmif.h"
 #include "../mecha/mecha.h"
+#include "../global.h"
 
 #define ROW_HEIGHT 50
 
@@ -49,6 +57,238 @@ static bool isWheelSelected(const QString& toolName)
     if (wheelNo < 1) return false;
     return ALIGMENT_DB->get(Wheel1_Select + (wheelNo - 1)) != 0.0f;
 }
+
+///
+/// \brief 砥石の手動キャリブレーション（JOGダイヤルを使わず、画面のボタンで X/Z を合わせる）2026-12-10
+///  メカとのやりとり:
+///   ALGNM,n        → メカがキャリブレーション位置へ移動 → "ALGN_READY"
+///   ALGNJ,X|Z,um   → X/Z を動かす → "ALGN_POS,dX,dZ"（開始位置からの移動量 mm）
+///   ALGNE          → 記録（メカが Xoffset/Zoffset を VDATA で送る）→ X退避・原点復帰 → "ALGN_DONE"
+///   ALGNC / 閉じる → 記録しない → "ALGN_CANCEL"
+///  X+ = 砥石に近づく。開始位置ではジグと砥石の間に余白（AlgnXmagin）がある
+///  記録される変化量: X = dX − 余白（Xを動かしたときだけ）、Z = dZ（平砥石は記録しない）
+///
+class ManualCalibDialog : public QDialog
+{
+public:
+    ManualCalibDialog(const QString& toolName, int wheelNo, QWidget *parent)
+        : QDialog(parent), m_toolName(toolName), m_wheelNo(wheelNo)
+    {
+        m_isFlat = (wheelNo == 1 || wheelNo == 2 || wheelNo == 4 || wheelNo == 6);
+        setWindowTitle("Manual calibration - " + toolName);
+        setFixedSize(620, 470);
+        //詳細画面（3Dの砥石の絵）より前に出す。ラズパイのウィンドウマネージャーで後ろに隠れないように 2026-12-10
+        setWindowModality(Qt::ApplicationModal);
+        setWindowFlags(windowFlags() | Qt::WindowStaysOnTopHint);
+
+        QVBoxLayout *root = new QVBoxLayout(this);
+        m_status = new QLabel(this);
+        m_status->setWordWrap(true);
+        m_status->setStyleSheet("font-weight:bold;");
+        root->addWidget(m_status);
+
+        m_pos = new QLabel(this);
+        m_pos->setStyleSheet("font-size:16pt;");
+        root->addWidget(m_pos);
+        m_rec = new QLabel(this);
+        m_rec->setStyleSheet("color:#404040;");
+        m_rec->setWordWrap(true);
+        root->addWidget(m_rec);
+
+        //1回に動かす量
+        QHBoxLayout *stepL = new QHBoxLayout();
+        stepL->addWidget(new QLabel("Step", this));
+        m_stepGroup = new QButtonGroup(this);
+        const int steps[] = { 5, 20, 100, 500 };   //um（5um = 1ステップ）
+        for (int i = 0; i < 4; ++i) {
+            QRadioButton *rb = new QRadioButton(QString::number(steps[i] / 1000.0, 'f', 3) + " mm", this);
+            rb->setMinimumHeight(36);
+            m_stepGroup->addButton(rb, steps[i]);
+            stepL->addWidget(rb);
+            if (steps[i] == 20) rb->setChecked(true);
+        }
+        stepL->addStretch();
+        root->addLayout(stepL);
+
+        //X/Z のボタン
+        QGridLayout *g = new QGridLayout();
+        auto mkBtn = [&](const QString& t) {
+            QPushButton *b = new QPushButton(t, this);
+            b->setMinimumSize(120, 60);
+            QFont f = b->font(); f.setPointSize(16); b->setFont(f);
+            return b;
+        };
+        m_xm = mkBtn("X −"); m_xp = mkBtn("X +");
+        m_zm = mkBtn("Z −"); m_zp = mkBtn("Z +");
+        g->addWidget(m_xm, 0, 0); g->addWidget(m_xp, 0, 1);
+        g->addWidget(new QLabel("X+ : toward the wheel\nX− : away from the wheel", this), 0, 2);
+        g->addWidget(m_zm, 1, 0); g->addWidget(m_zp, 1, 1);
+        g->addWidget(new QLabel(m_isFlat ? "Flat wheel: Z is not used\n(not saved)" : "Z: move up / down", this), 1, 2);
+        root->addLayout(g);
+        root->addStretch();
+
+        QHBoxLayout *bl = new QHBoxLayout();
+        m_cancel = new QPushButton("Cancel", this);
+        m_done = new QPushButton("Complete (save)", this);
+        m_cancel->setMinimumSize(160, 50);
+        m_done->setMinimumSize(200, 50);
+        bl->addWidget(m_cancel);
+        bl->addStretch();
+        bl->addWidget(m_done);
+        root->addLayout(bl);
+
+        connect(m_xm, &QPushButton::clicked, this, [=]() { jog('X', -1); });
+        connect(m_xp, &QPushButton::clicked, this, [=]() { jog('X', +1); });
+        connect(m_zm, &QPushButton::clicked, this, [=]() { jog('Z', -1); });
+        connect(m_zp, &QPushButton::clicked, this, [=]() { jog('Z', +1); });
+        connect(m_done, &QPushButton::clicked, this, [=]() { finish(true); });
+        connect(m_cancel, &QPushButton::clicked, this, [=]() { finish(false); });
+
+        m_timer = new QTimer(this);
+        connect(m_timer, &QTimer::timeout, this, [=]() { poll(); });
+        m_timer->start(100);
+        m_elapsed.start();
+        updateView();
+    }
+
+    //Esc / ×: 動いている間は取消しとして扱う（メカを原点に戻してから閉じる）
+    void reject() override
+    {
+        if (m_state == Closed || m_state == Failed) { QDialog::reject(); return; }
+        finish(false);
+    }
+
+protected:
+    void showEvent(QShowEvent *e) override
+    {
+        QDialog::showEvent(e);
+        raise();
+        activateWindow();
+    }
+
+private:
+    enum State { Clamping, Moving, Ready, Jogging, Saving, Canceling, Closed, Failed };
+
+    void setState(State st, const QString& msg)
+    {
+        m_state = st;
+        m_elapsed.restart();
+        m_status->setText(msg);
+        updateView();
+    }
+
+    void start()
+    {
+        Global::AlignmentStatus = 0;
+        Global::ManualCalibReady = 0;
+        Global::ManualCalibDx = 0.0;
+        Global::ManualCalibDz = 0.0;
+        MechaStart(QString("ALGNM,%1").arg(m_wheelNo));
+        setState(Moving, "Moving to the calibration position...");
+    }
+
+    void jog(char axis, int sign)
+    {
+        if (m_state != Ready) return;
+        if (axis == 'Z' && m_isFlat) return;
+        int um = sign * m_stepGroup->checkedId();
+        m_posSeq = Global::ManualCalibPosSeq;
+        MechaStart(QString("ALGNJ,%1,%2").arg(QChar(axis)).arg(um));
+        setState(Jogging, "Moving...");
+    }
+
+    void finish(bool save)
+    {
+        if (m_state == Saving || m_state == Canceling) return;
+        if (m_state == Clamping || Global::isTestWithoutMecha) {   //まだメカに指示していない
+            m_state = Closed;
+            QDialog::reject();
+            return;
+        }
+        if (save && m_state != Ready) return;
+        Global::AlignmentStatus = 0;
+        MechaStart(save ? "ALGNE" : "ALGNC");
+        setState(save ? Saving : Canceling,
+                 save ? "Saving... (X retract and homing)" : "Canceling... (X retract and homing)");
+    }
+
+    void poll()
+    {
+        const qint64 t = m_elapsed.elapsed();
+        switch (m_state) {
+        case Clamping:
+            if (chuckStatus == Chuck_Catch) { start(); }
+            else if (!m_chuckOrdered) { MechaOrder(ChuckClose); m_chuckOrdered = true; m_status->setText("Clamping the jig..."); }
+            else if (t > MAX_CHUCK_CATCH_TIME) { setState(Failed, "Chuck close time over."); }
+            break;
+        case Moving:
+            if (Global::ManualCalibReady) {
+                setState(Ready, "Adjust X and Z with the buttons, then press [Complete (save)].");
+            }
+            else if (Global::AlignmentStatus == -1) { setState(Failed, "Calibration error (mecha)."); }
+            else if (t > 60 * 1000) { setState(Failed, "Time over (no ALGN_READY)."); }
+            break;
+        case Jogging:
+            if (Global::ManualCalibPosSeq != m_posSeq) {
+                setState(Ready, "Adjust X and Z with the buttons, then press [Complete (save)].");
+            }
+            else if (t > 15 * 1000) { setState(Ready, "No answer from mecha (ALGN_POS). Try again."); }
+            break;
+        case Saving:
+        case Canceling:
+            if (Global::AlignmentStatus == 1 || Global::AlignmentStatus == 2) {
+                const bool saved = (m_state == Saving && Global::AlignmentStatus == 1);
+                m_state = Closed;
+                m_timer->stop();
+                if (saved) {
+                    QMessageBox::information(this, "Manual calibration",
+                        QString("Saved.\nX offset: %1 mm\nZ offset: %2 mm")
+                            .arg(ALIGMENT_DB->get(Wheel1_Xoffset + (m_wheelNo - 1)), 0, 'f', 3)
+                            .arg(ALIGMENT_DB->get(Wheel1_Zoffset + (m_wheelNo - 1)), 0, 'f', 3));
+                    accept();
+                } else {
+                    QDialog::reject();
+                }
+            }
+            else if (Global::AlignmentStatus == -1) { setState(Failed, "Calibration error (mecha)."); }
+            else if (t > MAX_ALIGN_TIME) { setState(Failed, "Time over."); }
+            break;
+        default:
+            break;
+        }
+        updateView();
+    }
+
+    void updateView()
+    {
+        const bool ready = (m_state == Ready);
+        m_xm->setEnabled(ready); m_xp->setEnabled(ready);
+        m_zm->setEnabled(ready && !m_isFlat); m_zp->setEnabled(ready && !m_isFlat);
+        m_done->setEnabled(ready);
+        m_cancel->setEnabled(m_state != Saving && m_state != Canceling);
+        if (m_state == Failed || m_state == Closed) m_cancel->setText("Close");
+        const double dx = Global::ManualCalibDx, dz = Global::ManualCalibDz;
+        const double margin = ALIGMENT_DB->get(AlgnXmagin);
+        m_pos->setText(QString("X: %1 mm    Z: %2 mm   (from start)")
+                           .arg(dx, 0, 'f', 3).arg(dz, 0, 'f', 3));
+        QString rx = (dx != 0.0) ? QString::number(dx - margin, 'f', 3) + " mm" : QString("no change");
+        QString rz = m_isFlat ? QString("not used") : ((dz != 0.0) ? QString::number(dz, 'f', 3) + " mm" : QString("no change"));
+        m_rec->setText(QString("Change to save:  X offset %1 (= X − gap %2 mm),  Z offset %3")
+                           .arg(rx).arg(margin, 0, 'f', 2).arg(rz));
+    }
+
+    QString m_toolName;
+    int m_wheelNo;
+    bool m_isFlat = false;
+    State m_state = Clamping;
+    bool m_chuckOrdered = false;
+    int m_posSeq = 0;
+    QElapsedTimer m_elapsed;
+    QTimer *m_timer = nullptr;
+    QLabel *m_status, *m_pos, *m_rec;
+    QButtonGroup *m_stepGroup;
+    QPushButton *m_xm, *m_xp, *m_zm, *m_zp, *m_done, *m_cancel;
+};
 
 ToolView::ToolView(QWidget *parent)
     : QWidget{parent}
@@ -186,7 +426,8 @@ void ToolView::showNumpad(NumpadPopup *numpadPopup)
 
 ///
 /// \brief 材質ごとの加工条件ダイアログ（ツール画面の「Set Params」）
-///  粗砥石      : 周回ごとの行（B-axis speed rpm / Feed mm/cycle / Volume max mm3）。＋−で行を増減 → 行数が周回数
+///  粗砥石      : 周回ごとの行（Feed mm/cycle / Volume max mm3 / Soft）。＋−で行を増減 → 行数が周回数
+///                B軸速度は材質ごと: Speed level(1-10) と 式のパラメータ a / b / m（2026-12-09）
 ///  仕上げ・溝・面取り : B-Axis Speed(rpm) / Feed(mm)/cycle
 ///  鏡面        : Feed(mm)/cycle / Allowance / Times
 ///  値は tools.json の details.materials.<材質> に保存し、ツールパス計算(utils/toolcutparam.h)で使う
@@ -227,7 +468,7 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
 
     if (isRough) {
         //===== 粗砥石: 周回ごとの行 =====
-        dlg->setFixedSize(820, 360);
+        dlg->setFixedSize(820, 440);
         //1周の時間の範囲(秒) 0=制限なし。回数Autoで max>0 なら全周回が max 以下になる回数にする
         //  Soft: max = ソフトモードのときの max（0 = 通常と同じ）
         CustomLabel *lapMinIn  = makeInput(material["lap_min_s"].toDouble());
@@ -245,21 +486,48 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
         lt->addWidget(new QLabel("s", dlg));
         lt->addStretch();
         root->addLayout(lt);
-        root->addSpacing(10);
+        root->addSpacing(6);
 
-        QLabel *h1 = new QLabel("B-axis speed", dlg);
+        //B軸速度（材質ごと）: 1点の時間 T(ms) = a × 1.15^(10−level) × (vm × (r/25mm)^m)^b
+        //  level 1=一番遅い 10=一番速い(=a)、a=0: 設定画面の速度係数(A)(B)から、b=0: 1、m=0: モーメントなし
+        CustomLabel *lvIn = makeInput(material["speed_level"].toDouble());
+        CustomLabel *aIn  = makeInput(material["speed_a"].toDouble());
+        CustomLabel *bIn  = makeInput(material["speed_b"].toDouble());
+        CustomLabel *mIn  = makeInput(material["speed_m"].toDouble());
+        QHBoxLayout *sp = new QHBoxLayout();
+        sp->addWidget(new QLabel("B-axis speed  level", dlg));
+        sp->addWidget(lvIn);
+        sp->addWidget(new QLabel("(1 slow - 10 fast)", dlg));
+        sp->addSpacing(20);
+        sp->addWidget(new QLabel("a", dlg));
+        sp->addWidget(aIn);
+        sp->addWidget(new QLabel("ms/mm³", dlg));
+        sp->addSpacing(10);
+        sp->addWidget(new QLabel("b", dlg));
+        sp->addWidget(bIn);
+        sp->addSpacing(10);
+        sp->addWidget(new QLabel("m", dlg));
+        sp->addWidget(mIn);
+        sp->addStretch();
+        root->addLayout(sp);
+        QLabel *spHint = new QLabel(
+            QString("T(ms) = a × %1^(10 − level) × (vm × (r / 25mm)^m)^b      a = 0: Settings A/B,  b = 0: 1,  m = 0: off")
+                .arg(ROUGH_SPEED_STEP), dlg);
+        spHint->setStyleSheet("color:#606060;");
+        root->addWidget(spHint);
+        root->addSpacing(8);
+
         QLabel *h2 = new QLabel("Feed mm/cycle", dlg);
         QLabel *h3 = new QLabel("Volume max mm³", dlg);
         QLabel *h4 = new QLabel("Soft: Feed", dlg);
         QLabel *h5 = new QLabel("Soft: Volume max", dlg);
-        for (QLabel *h : {h1, h2, h3, h4, h5}) h->setAlignment(Qt::AlignCenter);
+        for (QLabel *h : {h2, h3, h4, h5}) h->setAlignment(Qt::AlignCenter);
         QPushButton *minusBtn = new QPushButton("−", dlg);
         QPushButton *plusBtn  = new QPushButton("+", dlg);
         minusBtn->setFixedSize(30, 30);
         plusBtn->setFixedSize(30, 30);
         QHBoxLayout *hb = new QHBoxLayout();
         hb->addSpacing(30);
-        hb->addWidget(h1, 1);
         hb->addWidget(h2, 1);
         hb->addWidget(h3, 1);
         hb->addWidget(h4, 1);
@@ -278,10 +546,10 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
         scroll->setFrameShape(QFrame::NoFrame);
         root->addWidget(scroll, 1);
 
-        //行 = { 行ウィジェット, rpm, feed, volume, ソフトの feed, volume }（最大 ROUGH_COUNT_MAX 行）
-        struct LapRow { QWidget *w; CustomLabel *rpm, *feed, *vol, *feedSoft, *volSoft; };
+        //行 = { 行ウィジェット, feed, volume, ソフトの feed, volume }（最大 ROUGH_COUNT_MAX 行）
+        struct LapRow { QWidget *w; CustomLabel *feed, *vol, *feedSoft, *volSoft; };
         auto rows = std::make_shared<std::vector<LapRow>>();
-        auto addRow = [=](double rpm, double feed, double vol, double feedSoft, double volSoft) {
+        auto addRow = [=](double feed, double vol, double feedSoft, double volSoft) {
             if ((int)rows->size() >= lapMax) return;
             QWidget *w = new QWidget(rowsW);
             QHBoxLayout *l = new QHBoxLayout(w);
@@ -289,9 +557,8 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
             QLabel *no = new QLabel(QString::number(rows->size() + 1), w);
             no->setFixedWidth(26);
             no->setAlignment(Qt::AlignCenter);
-            LapRow r { w, makeInput(rpm), makeInput(feed), makeInput(vol), makeInput(feedSoft), makeInput(volSoft) };
+            LapRow r { w, makeInput(feed), makeInput(vol), makeInput(feedSoft), makeInput(volSoft) };
             l->addWidget(no);
-            l->addWidget(r.rpm);  l->addWidget(new QLabel("rpm", w));
             l->addWidget(r.feed); l->addWidget(new QLabel("mm/cycle", w));
             l->addWidget(r.vol);  l->addWidget(new QLabel("mm³", w));
             l->addWidget(r.feedSoft); l->addWidget(new QLabel("mm", w));
@@ -302,18 +569,18 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
         };
         QJsonArray laps = material["laps"].toArray();
         if (laps.isEmpty()) {
-            addRow(0, 0, 0, 0, 0);    //未設定: 1行（全部0 = 自動）
+            addRow(0, 0, 0, 0);       //未設定: 1行（全部0 = 自動）
         } else {
             for (const QJsonValue &v : laps) {
                 QJsonObject o = v.toObject();
-                addRow(o["baxis_rpm"].toDouble(), o["feed"].toDouble(), o["volume_max"].toDouble(),
+                addRow(o["feed"].toDouble(), o["volume_max"].toDouble(),
                        o["feed_soft"].toDouble(), o["volume_max_soft"].toDouble());
             }
         }
         connect(plusBtn, &QPushButton::clicked, dlg, [=]() {
             //新しい行は最後の行の値をコピー
             const LapRow &last = rows->back();
-            addRow(last.rpm->text().toDouble(), last.feed->text().toDouble(), last.vol->text().toDouble(),
+            addRow(last.feed->text().toDouble(), last.vol->text().toDouble(),
                    last.feedSoft->text().toDouble(), last.volSoft->text().toDouble());
         });
         connect(minusBtn, &QPushButton::clicked, dlg, [=]() {
@@ -325,7 +592,6 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
             QJsonArray out;
             for (const LapRow &r : *rows) {
                 QJsonObject o;
-                o["baxis_rpm"]  = r.rpm->text().toDouble();
                 o["feed"]       = r.feed->text().toDouble();
                 o["volume_max"] = r.vol->text().toDouble();
                 o["feed_soft"]       = r.feedSoft->text().toDouble();
@@ -339,6 +605,14 @@ void ToolView::openProperties(Ui::Detail* detailUi, const QString& toolName)
             m["lap_min_s"]      = lapMinIn->text().toDouble();
             m["lap_max_s"]      = lapMaxIn->text().toDouble();
             m["lap_max_s_soft"] = lapSoftIn->text().toDouble();
+            //B軸速度（材質ごと）。level は 0-10 の整数（0 = 10 あつかい）、ほかは 0 以上
+            int lv = (int)(lvIn->text().toDouble() + 0.5);
+            if (lv < 0) lv = 0;
+            if (lv > 10) lv = 10;
+            m["speed_level"] = lv;
+            m["speed_a"] = qMax(0.0, aIn->text().toDouble());
+            m["speed_b"] = qMax(0.0, bIn->text().toDouble());
+            m["speed_m"] = qMax(0.0, mIn->text().toDouble());
             materials[materialType] = m;
             details["materials"] = materials;
             TOOL_DB->updateToolDetails(toolName, details, true);   //OKで保存
@@ -530,8 +804,27 @@ void ToolView::openDetails(const QString &toolName)
 
     // Calibrate for tool
     connect(detailUi->btn_calibration, &QPushButton::clicked, this, [=]() {
-        AlignmentDlg dlg(toolName, this);
-        dlg.exec();
+        //自動（STALL）か手動（画面のボタンで X/Z を合わせる）を選ぶ 2026-12-10
+        //親は詳細画面（detailWidget）にする。ツール画面(this)だとラズパイで詳細画面の後ろに隠れる 2026-12-10
+        QMessageBox box(QMessageBox::Question, "Calibration",
+                        "[" + toolName + "]\nSelect the calibration method.", QMessageBox::NoButton, detailWidget);
+        QPushButton *autoBtn   = box.addButton("Auto (stall)", QMessageBox::AcceptRole);
+        QPushButton *manualBtn = box.addButton("Manual", QMessageBox::AcceptRole);
+        box.addButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == manualBtn) {
+            const int wheelNo = wheelNoFromToolName(toolName);
+            if (wheelNo < 1) return;
+            ManualCalibDialog mdlg(toolName, wheelNo, detailWidget);
+            mdlg.exec();
+        }
+        else if (box.clickedButton() == autoBtn) {
+            AlignmentDlg dlg(toolName, this);
+            dlg.exec();
+        }
+        else {
+            return;
+        }
       //  if (alignmentStatus != AlignmentStatus_Normal) return;
 #if false
         auto alignIndices = getAlignmentIndices(toolName);

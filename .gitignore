@@ -45,6 +45,7 @@ Makefile*
 *.autosave
 build-*
 CMakeLists.txt.user*
+.qtc_clangd/
 
 # ==========================================
 # OS / その他共通の除外設定

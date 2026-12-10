@@ -96,6 +96,10 @@ void	piCmd_Stop();
 void	piCmd_Interrupt();
 void	piCmd_AlgnT();
 void	piCmd_AlgnW();
+void	piCmd_AlgnM();
+void	piCmd_AlgnJ();
+void	piCmd_AlgnE();
+void	piCmd_AlgnC();
 
 void	piCmd_Vdata();
 void	piCmd_VdataAll();
@@ -125,6 +129,10 @@ static const TCMDTBL tCmdTbl[] = {
 	{"THICK"    , &piCmd_Thick		},	// "THICK"					厚み測定開始
 	{"ALGNT"    , &piCmd_AlgnT		},	// "ALGNT"					トレースアライメント
 	{"ALGNW"    , &piCmd_AlgnW		},	// "ALGNW"					砥石アライメント
+	{"ALGNM"    , &piCmd_AlgnM		},	// "ALGNM,n"				砥石マニュアルキャリブレーション開始（UI）
+	{"ALGNJ"    , &piCmd_AlgnJ		},	// "ALGNJ,X|Z,um"			マニュアル: X/Zを動かす
+	{"ALGNE"    , &piCmd_AlgnE		},	// "ALGNE"					マニュアル: 完了（記録）
+	{"ALGNC"    , &piCmd_AlgnC		},	// "ALGNC"					マニュアル: 取消し
 	{(char*)ENDMK	,NULL			}
 };
 
@@ -1369,16 +1377,20 @@ void piCmd_AlgnW()
 		PiSerialPuts(NG); //NG応答
 		return;
 	}
-	//数値変換に失敗したらエラーで終わる
-	if (GetNum(tok, &val) != true || val < 1 && val > 9){
+	//数値変換に失敗したらエラーで終わる（1-9 以外も NG。前は && で効いていなかった 2026-12-10）
+	if (GetNum(tok, &val) != true || val < 1 || val > 9){
 		fprintf(stdout, "Invalid Parameter!!\n");
 		PiSerialPuts(NG); //NG応答
 		return;
 	}
-	//グローバル砥石番号にセット
-	WheelSelect = (int)val - 1; //グローバルに反映(WheelSelectは'0'から'8')
 
 	if (JobId == JID_NOP) {
+		//グローバル砥石番号にセット
+		WheelSelect = (int)val - 1; //グローバルに反映(WheelSelectは'0'から'8')
+		//自動（STALL）。テストコマンドのマニュアル/確認のフラグが残っていても自動で動かす
+		ManualStoneCalib = false;
+		StoneCalibCheck = false;
+		UiManualCalib = false;
 		JobId = JID_STONE_ALIGN;			//アライメント
 		JobAlgnState = JST_BEGIN;	//開始
 		PiSerialPuts(OK); //応答
@@ -1391,6 +1403,91 @@ void piCmd_AlgnW()
 }
 
 
+
+/// <summary>
+/// 砥石マニュアルキャリブレーション開始（UIから。JOGダイヤルを使わない）2026-12-10
+/// "ALGNM,n" n=砥石番号 1-9 → キャリブレーション位置へ移動 → "ALGN_READY"
+/// </summary>
+void piCmd_AlgnM()
+{
+	char* tok;
+	unsigned long  val;
+
+	tok = strtok3(NULL, ",");
+	if (tok == NULL || GetNum(tok, &val) != true || val < 1 || val > 9) {
+		fprintf(stdout, "Invalid Parameter!!\n");
+		PiSerialPuts(NG); //NG応答
+		return;
+	}
+	if (JobId == JID_NOP) {
+		WheelSelect = (int)val - 1;	//0-8
+		ManualStoneCalib = true;	//マニュアル
+		UiManualCalib = true;		//UIから（JOGダイヤルを見ない）
+		StoneCalibCheck = false;
+		UiCalibReq = 0;
+		JobId = JID_STONE_ALIGN;	//アライメント
+		JobAlgnState = JST_BEGIN;	//開始
+		PiSerialPuts(OK); //応答
+		fprintf(stdout, "<<Receive [ALGNM,%d]>>\n", (int)val);
+	}
+	else {
+		PiSerialPuts(NG); //JOBが動作中
+	}
+}
+
+/// <summary>
+/// マニュアルキャリブレーション: X/Zを動かす "ALGNJ,X,-20" (um, 符号付き、1回 ±5000um まで)
+/// 動き終わったら "ALGN_POS,dX,dZ"
+/// </summary>
+void piCmd_AlgnJ()
+{
+	char* ax;
+	char* tok;
+	int um;
+
+	ax = strtok3(NULL, ",");
+	tok = strtok3(NULL, ",");
+	if (!UiManualCalib || JobId != JID_STONE_ALIGN || UiCalibReq != 0 ||
+	    ax == NULL || tok == NULL || GetDecimal(tok, &um) != true || um < -5000 || um > 5000 ||
+	    (ax[0] != 'X' && ax[0] != 'Z')) {
+		fprintf(stdout, "ALGNJ Invalid!!\n");
+		PiSerialPuts(NG);
+		return;
+	}
+	UiCalibAxis = (ax[0] == 'X') ? 0 : 1;
+	UiCalibUm = um;
+	UiCalibReq = 1;
+	PiSerialPuts(OK);
+	fprintf(stdout, "<<Receive [ALGNJ,%c,%d]>>\n", ax[0], um);
+}
+
+/// <summary>
+/// マニュアルキャリブレーション: 完了（記録）"ALGNE"
+/// </summary>
+void piCmd_AlgnE()
+{
+	if (!UiManualCalib || JobId != JID_STONE_ALIGN) {
+		PiSerialPuts(NG);
+		return;
+	}
+	UiCalibReq = 2;
+	PiSerialPuts(OK);
+	fprintf(stdout, "<<Receive [ALGNE]>>\n");
+}
+
+/// <summary>
+/// マニュアルキャリブレーション: 取消し（記録しない）"ALGNC"
+/// </summary>
+void piCmd_AlgnC()
+{
+	if (!UiManualCalib || JobId != JID_STONE_ALIGN) {
+		PiSerialPuts(NG);
+		return;
+	}
+	UiCalibReq = 3;
+	PiSerialPuts(OK);
+	fprintf(stdout, "<<Receive [ALGNC]>>\n");
+}
 
 /// <summary>
 /// 加工ここで終わり

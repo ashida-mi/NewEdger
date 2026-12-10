@@ -1305,6 +1305,23 @@ void JobBevelCut(void)
 ///	<param name="WheelX_Xoffset,WheelX_Zoffset">この砥石アライメント(X,Z)に書き込む</param>
 ///	<param name="DIFF_SUCTIONCUP">カップ高さの差を補正する</param>
 /// </summary>
+//===== UIからのマニュアル砥石キャリブレーション（JOGダイヤルを使わない）2026-12-10 =====
+//  ALGNM,n : 砥石n(1-9)のキャリブレーション位置へ移動 → "ALGN_READY"
+//  ALGNJ,X|Z,um : X/Z を um だけ動かす（+/-）→ 動き終わったら "ALGN_POS,dX(mm),dZ(mm)"（開始位置からの移動量）
+//  ALGNE   : 完了。移動量を砥石の Xoffset/Zoffset に反映（VDATAでRPiへ）→ X退避・原点復帰 → "ALGN_DONE"
+//  ALGNC   : 取消し。記録しないで X退避・原点復帰 → "ALGN_CANCEL"
+//  STOP    : マニュアル中なら取消しと同じ動き → "ALGN_ERROR"
+bool UiManualCalib = false;
+volatile int UiCalibReq = 0;
+volatile int UiCalibAxis = 0;
+volatile int UiCalibUm = 0;
+#define MANUAL_CALIB_RANGE_MM	10.0	//開始位置から動かせる範囲(mm)
+//マニュアルのとき、平以外の砥石は開始位置のZに DIFF_SUCTIONCUP を足す（自動の記録値 = 中心 - ジグ厚/2 - DIFF と合わせるため）
+//  記録値は全部「サクションカップ基準」: 自動 Zoffset = ジグ中心のZ - ジグ厚/2 - DIFF。ジグ中心を砥石中心に置くZ = Zoffset + ジグ厚/2 + DIFF
+//  （mecha.c の砥石キャリブレーション確認「ジグを使うなら」と同じ式。JOG版の手動は +DIFF が無く、DIFF 分ずれた値を記録していた）
+//  1: 足す（今の値が正しければ、ジグの中心が砥石の中心に来る）  0: 前と同じ
+#define MANUAL_CALIB_CUP_DIFF	1
+
 void JobStoneAlignment(void)
 {
 	enum {
@@ -1321,6 +1338,8 @@ void JobStoneAlignment(void)
 		ALG_M_JOG_MOVE,
 		ALG_M_JOG_MOVE_WAIT,
 		ALG_M_PUSH_TIME_CHECK,
+		ALG_U_WAIT,		//UIマニュアル: 指示待ち
+		ALG_U_JOG_MOVE,	//UIマニュアル: X/Zを動かす
 		ALG_T_WAIT,	//キャリブレーション確認の完了待ち
 		ALG_X_BACK,
 		ALG_HOME_WAIT,
@@ -1340,10 +1359,21 @@ void JobStoneAlignment(void)
 	static double zBefore, zAfter;	// Before,After
 	double algnTmpX, algnTmpZ;
 	static int algnStoneX, algnStoneZ;
+	static int endMsg;	//0:ALGN_DONE 1:ALGN_CANCEL 2:ALGN_ERROR（UIマニュアル）
+	char msg[48];
+	bool isFlat = (WheelSelect == PlasticRough || WheelSelect == GlassRough || WheelSelect == FinishFlat || WheelSelect == PolishFlat);
 
 	if (StopFlag == true) {
-		JobAlgnState = ALG_STOP;
 		StopFlag = false;
+		//UIマニュアル中なら、記録しないで X退避・原点復帰して ALGN_ERROR
+		if (UiManualCalib && (JobAlgnState == ALG_U_WAIT || JobAlgnState == ALG_U_JOG_MOVE)) {
+			UiCalibReq = 3;
+			endMsg = 2;
+			JobAlgnState = ALG_U_WAIT;
+		}
+		else {
+			JobAlgnState = ALG_STOP;
+		}
 	}
 
 	switch (JobAlgnState) {
@@ -1392,7 +1422,11 @@ void JobStoneAlignment(void)
 		xAlgPos = X_FEEDmm(xd); //X軸の位置
 		// Z軸  
 		zd = ReadValueData(AlgnJigThic) / 2.0 + ReadValueData(algnStoneZ);
+#if MANUAL_CALIB_CUP_DIFF
+		if (ManualStoneCalib && !isFlat) zd += DIFF_SUCTIONCUP;	//マニュアル: ジグ中心を砥石中心に合わせる
+#endif
 		zAlgPos = Z_FEEDmm(zd); //Z軸の位置
+		endMsg = 0;
 		//B軸を 1/2 回転        9600 / 2
 		b_destination = (B_LAP_COUNT / 2 + (int)ReadValueData(OriginBis) * StepMultiB);
 		JobAlgnState = ALG_BXZIS_MOVE;
@@ -1429,8 +1463,15 @@ void JobStoneAlignment(void)
 				xBefore = (double)X_FEEDstp(x_position);
 				zBefore = (double)Z_FEEDstp(z_position);
 				fprintf(stdout, "AlignS  X:%6.3f(mm) Z:%6.3f(mm)\r\n", xBefore, zBefore);
-				//マニュアルキャリブレーションなら
-				if (ManualStoneCalib) {
+				//UIからのマニュアルキャリブレーションなら
+				if (ManualStoneCalib && UiManualCalib) {
+					//UiCalibReq は消さない（移動中に来た完了/取消しを残す）
+					selectM = SELECT_X;
+					JobAlgnState = ALG_U_WAIT;	//UIの指示待ちへ
+					PiSerialPuts("ALGN_READY\r\n");
+				}
+				//マニュアルキャリブレーション（JOGダイヤル）なら
+				else if (ManualStoneCalib) {
 					JobAlgnState = ALG_M_JOG_MOVE;	//微調整へ
 				}
 				//自動キャリブレーションなら
@@ -1699,6 +1740,87 @@ void JobStoneAlignment(void)
 		break;
 	//----マニュアルキャリブレーション---------------
 
+	//----UIからのマニュアルキャリブレーション（JOGダイヤルなし）----
+	case ALG_U_WAIT:
+		if (UiCalibReq == 1) {			//X/Zを動かす
+			int um = UiCalibUm;
+			int axis = UiCalibAxis;
+			UiCalibReq = 0;
+			double nowD = (axis == SELECT_X) ? (double)X_FEEDstp(x_position) - xBefore
+			                                 : (double)Z_FEEDstp(z_position) - zBefore;
+			double nextD = nowD + (double)um / 1000.0;
+			if (nextD > MANUAL_CALIB_RANGE_MM || nextD < -MANUAL_CALIB_RANGE_MM) {
+				fprintf(stdout, "Manual calib range over!! %0.3f(mm)\n", nextD);
+				motorCnt = 0;
+			}
+			else {
+				motorCnt = (axis == SELECT_X) ? X_FEEDum(um) : Z_FEEDum(um);
+			}
+			selectM = axis;
+			JobAlgnState = ALG_U_JOG_MOVE;
+		}
+		else if (UiCalibReq == 2 || UiCalibReq == 3) {	//完了(記録) / 取消し
+			bool save = (UiCalibReq == 2);
+			UiCalibReq = 0;
+			xAfter = (double)X_FEEDstp(x_position);
+			zAfter = (double)Z_FEEDstp(z_position);
+			BaseIntervalSet(DefaultPPS);	//速度戻す
+			x_motor_initial();	//X軸の電流を戻す
+			z_motor_initial();	//Z軸の電流を戻す
+			if (save) {
+				fprintf(stdout, "AlignE  X:%6.3f(mm) Z:%6.3f(mm)\r\n", xAfter, zAfter);
+				fprintf(stdout, "[Before] algnStoneX:%0.3f(mm) algnStoneZ:%0.3f(mm)\n", ReadValueData(algnStoneX), ReadValueData(algnStoneZ));
+				//X: 開始位置はジグと砥石の間に余白(AlgnXmagin)があるので、動かした量から余白を引く（JOG版と同じ式）
+				//   Xを動かしていなければ記録しない（Zだけ直したときにXが余白分ずれないように）
+				if (xAfter != xBefore) {
+					algnTmpX = ReadValueData(algnStoneX) + (xAfter - xBefore) - ReadValueData(AlgnXmagin);
+					SetValueData(algnStoneX, (float)algnTmpX);	//VDATAでRPiへ
+				}
+				//平砥石は Z を使わないので記録しない（自動と同じ）
+				if (!isFlat && zAfter != zBefore) {
+					algnTmpZ = ReadValueData(algnStoneZ) + (zAfter - zBefore);
+					SetValueData(algnStoneZ, (float)algnTmpZ);
+				}
+				fprintf(stdout, "[After ] algnStoneX:%0.3f(mm) algnStoneZ:%0.3f(mm)\n", ReadValueData(algnStoneX), ReadValueData(algnStoneZ));
+			}
+			else {
+				fprintf(stdout, "Manual calibration canceled (not saved)\n");
+				if (endMsg == 0) endMsg = 1;
+			}
+			//X軸を10mm後退させる → 原点復帰 → 終わり
+			x_destination = x_position - X_FEEDmm(10);
+			x_mv_phase = PhaseBegin; //x_move() を起動
+			ManualStoneCalib = false;
+			UiManualCalib = false;
+			JobAlgnState = ALG_X_BACK;	//X退避へ
+		}
+		else {
+			delay_ms(1);
+		}
+		break;
+
+	case ALG_U_JOG_MOVE:
+		delay_ms(1); //JOGと同じ速さ（1ms/ステップ = 5mm/s）
+		if (motorCnt > 0) {
+			if (selectM == SELECT_X) x_motor_forward();	//X軸正転（砥石に近づく）
+			else                     z_motor_forward();	//Z軸正転
+			--motorCnt;
+		}
+		else if (motorCnt < 0) {
+			if (selectM == SELECT_X) x_motor_backward();	//X軸逆転（砥石から離れる）
+			else                     z_motor_backward();	//Z軸逆転
+			++motorCnt;
+		}
+		else {
+			//開始位置からの移動量(mm)をRPiへ
+			snprintf(msg, sizeof(msg), "ALGN_POS,%0.3f,%0.3f\r\n",
+			         (double)X_FEEDstp(x_position) - xBefore, (double)Z_FEEDstp(z_position) - zBefore);
+			PiSerialPuts(msg);
+			JobAlgnState = ALG_U_WAIT;
+		}
+		break;
+	//----UIからのマニュアルキャリブレーション ここまで----
+
 		//メカのキャリブレーション確認の完了待ち
 	case ALG_T_WAIT:
 		if (stnAlgChkPhase == PhaseExit) {
@@ -1731,8 +1853,11 @@ void JobStoneAlignment(void)
 	//	JobState = JST_IDLE;	//グローバル状態をアイドルに戻す
 		JobId = JID_NOP;		//JOBなし
 		Cmd_puts("JOB_ALIGN_DONE\r\n");
-		//Qtにアライメント完了を送信
-		PiSerialPuts("ALGN_DONE\r\n");//完了通知
+		//Qtにアライメント完了を送信（UIマニュアルの取消し/STOPは別の通知）
+		if (endMsg == 1)      PiSerialPuts("ALGN_CANCEL\r\n");
+		else if (endMsg == 2) PiSerialPuts("ALGN_ERROR\r\n");
+		else                  PiSerialPuts("ALGN_DONE\r\n");//完了通知
+		endMsg = 0;
 		break;
 
 	case ALG_ERROR:

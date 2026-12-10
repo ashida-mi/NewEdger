@@ -7,6 +7,7 @@
 #include <QMessageBox>
 #include <QFile>
 #include <QElapsedTimer>
+#include <fstream>
 
 #include "../gui/mainwindow.h"
 #include "../global.h"
@@ -62,6 +63,11 @@ int _roughCut1Amount = 5000;
 //  最長 > 0 かつ 回数Auto のときは「全周回が最長以下になる最小の回数」を自動で決める
 int _roughLapMinMs = 0;
 int _roughLapMaxMs = 0;
+//粗削り B軸速度の式（材質ごと、ツール画面 粗のダイアログ）2026-12-09
+//  負荷 L = vm × (r/25mm)^m 、1点の時間 T(ms) = _roughSpeedA × L^b
+RoughSpeedParam _roughSpeed = { 10, 0.0, 1.0, 0.0 };
+double _roughSpeedABase = 0.0;  //段階10の a (ms/mm3)。speed_a=0 なら 24.5×(A/100)^B
+double _roughSpeedA = 0.0;      //段階をかけた a' (ms/mm3)
 //仕上げ速度
 int _finishCutTime = 20000;
 
@@ -2384,6 +2390,13 @@ bool toolPath::Initial()
         return false;
     }
     _finishCutTime = (double)g_mainWindow->settingWidget->getFinishCutTime();
+    //B軸速度の式: 材質ごと。a=0 なら設定画面の速度係数(A)(B)から（今までと同じ速さ）
+    _roughSpeed = { 10, 0.0, 1.0, 0.0 };
+    if (Global::WheelSelect == WheelPlaRough || Global::WheelSelect == WheelGlassRough)
+        toolCutRoughSpeed(Global::WheelSelect, Global::materialType, _roughSpeed);
+    _roughSpeedABase = (_roughSpeed.a > 0) ? _roughSpeed.a
+                     : 0.245 * 100.0 * pow((double)_roughCutTimeEffect / 100.0, _roughCutTimeEffect2);
+    _roughSpeedA = _roughSpeedABase * pow(ROUGH_SPEED_STEP, 10 - _roughSpeed.level);
 
     qDebug() << "\n-------------------------------------\n";
     qDebug().noquote()
@@ -2404,6 +2417,9 @@ bool toolPath::Initial()
     qDebug() << "Rough Cut Time Threshold:"<< _roughCutTimeThre;    //粗削り回数の閾値(Vm)
     qDebug() << "Rough Lap Time Min/Max(ms):" << _roughLapMinMs << "/" << _roughLapMaxMs
              << "wheel:" << Global::WheelSelect << "material:" << Global::materialType << "soft:" << Global::softType; //1周の時間の範囲
+    qDebug() << "Rough Speed level:" << _roughSpeed.level << "a(set):" << _roughSpeed.a
+             << "b:" << _roughSpeed.b << "m:" << _roughSpeed.m
+             << "-> a(level10):" << _roughSpeedABase << "a(used):" << _roughSpeedA << "ms/mm3"; //B軸速度の式
     qDebug() << "Finish Cut Time:"<< _finishCutTime;                //仕上げ速度(ms)
     qDebug() << "-------------------------------------\n";
     return true;
@@ -2603,7 +2619,8 @@ bool toolPath::CalcToolPathAndCutAmount(bool msgbox)
 
     //===== ツール画面（砥石・材質ごと）の周回条件 =====
     //  設定されていれば、行数 = 周回数（設定画面の粗削り回数より優先）
-    //  行ごと: Feed(mm/周) / Volume max(mm3, 1点=B軸1/1000回転で削る体積の上限) / B-axis speed(rpm)。0 = 今まで通り
+    //  行ごと: Feed(mm/周) / Volume max(mm3, 1点=B軸1/1000回転で削る体積の上限)。0 = 今まで通り
+    //  B軸の速さは周回ごとではなく、材質ごとの式（_roughSpeed）で決める
     std::vector<RoughLapParam> toolLaps;
     const bool toolRough = toolCutRoughLaps(Global::WheelSelect, Global::materialType, toolLaps);
     if (toolRough) {
@@ -2611,7 +2628,7 @@ bool toolPath::CalcToolPathAndCutAmount(bool msgbox)
         _setRoughCutCount = (int)toolLaps.size();
         qDebug() << "Tool screen rough laps:" << _setRoughCutCount << "material:" << Global::materialType;
         for (size_t k = 0; k < toolLaps.size(); ++k) {
-            qDebug() << "  lap" << k + 1 << "rpm:" << toolLaps[k].rpm << "feed(mm):" << toolLaps[k].feedMm
+            qDebug() << "  lap" << k + 1 << "feed(mm):" << toolLaps[k].feedMm
                      << "volMax(mm3):" << toolLaps[k].volMax;
         }
     }
@@ -2975,39 +2992,56 @@ bool toolPath::CalcToolPathAndCutAmount(bool msgbox)
             //速度係数(B) ☆1.0なら変化なし、小さいほど高負荷で遅くなる、大きいほど高負荷で早くなる
             double speedFactor = (double)_roughCutTimeEffect / 100.0; // 7～10 (0.07-0.10) くらいが適正限界らしい
             int tMax = 0; //時間の最大をはかる
+            //速度の調整用ログ: 周回ごとに RoughSpeed_lap<k>.csv（i, 距離r(mm), 体積vm(mm3), 負荷L, 式の時間T(ms), 下限後の時間(ms)）
+            std::ofstream speedLog(QString("RoughSpeed_lap%1.csv").arg(rCnt + 1).toStdString());
+            if (speedLog.is_open()) {
+                speedLog << "# level=" << _roughSpeed.level << " a(level10)=" << _roughSpeedABase << " a(used)=" << _roughSpeedA
+                         << " b=" << _roughSpeed.b << " m=" << _roughSpeed.m << " material=" << Global::materialType.toStdString() << "\n";
+                speedLog << "i,r_mm,vm_mm3,load,T_ms,T_final_ms\n";
+            }
             for (int i = 0; i < TPATH_LEN; i++)  {
 #ifdef WITH_MOMENT
                 tTmp[i] = (int)((double)tTmp[i] * 0.7 * pow(speedFactor,_roughCutTimeEffect2) * 1000); //usなので1000倍
 #else
-                tTmp[i] = (int)((double)tTmp[i] * 0.245 * pow(speedFactor,_roughCutTimeEffect2) * 1000); //usなので1000倍
+                //負荷 L = vm × (r/25mm)^m → 1点の時間 T = a' × L^b (ms)  2026-12-09
+                //  a'=24.5×(A/100)^B, b=1, m=0 なら今までの式 vm×100×0.245×(A/100)^B と同じ
+                {
+                    //今までと同じく 0.01mm3 単位に切り捨て（(int)(vm×100)）
+                    double vm = (double)(int)(vm_out[i] * 100.0) / 100.0;
+                    if (vm < 0.0) vm = 0.0;
+                    double load = vm;
+                    double rMm = (double)(material_r[i] + in_rr[i]) / 2.0 / 1000.0; //削る所の距離(mm)
+                    if (_roughSpeed.m > 0.0 && rMm > 0.0) load = vm * pow(rMm / ROUGH_SPEED_R0_MM, _roughSpeed.m);
+                    double tMs = _roughSpeedA * ((_roughSpeed.b == 1.0) ? load : pow(load, _roughSpeed.b));
+                    tTmp[i] = (int)(tMs * 1000.0); //usなので1000倍
+                    if (speedLog.is_open()) {
+                        speedLog << i << "," << rMm << "," << vm << "," << load << "," << tMs;
+                    }
+                }
+                Q_UNUSED(speedFactor);
                 if(tMax < tTmp[i]) tMax = tTmp[i];
                 //分厚いレンズで軸ズレ、B軸脱調するので最低時間を最大Tの1/5 usにする
                 int minTime = tMax / 5;
                 if(tTmp[i] < minTime) tTmp[i] = minTime;
+                if (speedLog.is_open()) speedLog << "," << tTmp[i] / 1000.0 << "\n";
 #endif
                 passTime[rCnt] += tTmp[i];
             }
-            //===== 1周の時間を材質ごとの範囲 [最短, 最長] に収める =====
+            //===== 1周の時間の範囲 [最短, 最長] =====
             //  最短より短い → 全点を同じ倍率で遅くする（B軸の回転を遅くする）
-            //  最長より長い → 全点を同じ倍率で速くする ★負荷計算より速くなるので注意★
-            //                 （Autoでは回数を増やして最長以下にするので、ここに来るのは手動か上限20回のとき）
+            //  最長より長い → 速くはしない（2026-12-09）。Auto なら回数を増やして最長以下にする（下の試行ループ）
             passTimeRaw[rCnt] = passTime[rCnt] / 1000;
             {
                 long long sumUs = passTime[rCnt];
                 double scale = 1.0;
-                //ツール画面の B-axis speed(rpm) があれば、1周 = 60/rpm 秒にする（最短/最長より優先）
-                if (toolRough && toolLaps[rCnt].rpm > 0 && sumUs > 0) {
-                    scale = (60.0e6 / toolLaps[rCnt].rpm) / (double)sumUs;
-                    qDebug() << "Rough pass" << rCnt + 1 << "B-axis" << toolLaps[rCnt].rpm << "rpm -> lap"
-                             << 60000.0 / toolLaps[rCnt].rpm << "ms";
-                }
-                else if (_roughLapMinMs > 0 && sumUs > 0 && sumUs < (long long)_roughLapMinMs * 1000) {
+                //B-axis speed(rpm) で1周の時間をそろえる処理は廃止（負荷の限界を超えるため）2026-12-09
+                if (_roughLapMinMs > 0 && sumUs > 0 && sumUs < (long long)_roughLapMinMs * 1000) {
                     scale = (double)_roughLapMinMs * 1000.0 / (double)sumUs;
                 }
                 else if (_roughLapMaxMs > 0 && sumUs > (long long)_roughLapMaxMs * 1000) {
-                    scale = (double)_roughLapMaxMs * 1000.0 / (double)sumUs;
+                    //最長を超えても速くはしない（軸ズレするので）。Auto なら回数を増やして収める
                     qDebug() << "!! Rough pass" << rCnt + 1 << "lap time" << sumUs / 1000 << "ms > max"
-                             << _roughLapMaxMs << "ms -> speed up";
+                             << _roughLapMaxMs << "ms (not speeded up)";
                 }
                 if (scale != 1.0) {
                     passTime[rCnt] = 0;
@@ -3221,6 +3255,9 @@ bool toolPath::CalcToolPathAndCutAmount(bool msgbox)
               "侵入時間   : " + QString::number(roughIntoTime) + " (ms)\n" +
               "切削回数   : " + QString::number(roughN) + " (回)" + (autoByLap ? " Auto(1周時間)" : "") + "\n" +
               "1周時間範囲: " + QString::number(_roughLapMinMs / 1000.0, 'f', 1) + "～" + QString::number(_roughLapMaxMs / 1000.0, 'f', 1) + " (s) 0=制限なし\n" +
+              "速度    : 段階 " + QString::number(_roughSpeed.level) + "  a=" + QString::number(_roughSpeedA, 'g', 4) +
+                  " (段階10: " + QString::number(_roughSpeedABase, 'g', 4) + ")  b=" + QString::number(_roughSpeed.b) +
+                  "  m=" + QString::number(_roughSpeed.m) + "\n" +
               timeText
          , QMessageBox::Ok);
     }
@@ -3635,13 +3672,14 @@ bool toolPath::CalcToolPathGeneral()
     if (fileW2.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QTextStream out(&fileW2);
         out << "B,X,Z,T,Front,Rear" << "\n";
+        //frontZ/rearZ/offsetZ は TPATH_LEN(1000)個なので i % TPATH_LEN（i=1000 で範囲外を読むと、gcc -O2 がループの終わりを消して無限ループ→例外になる。ラズパイで発生 2026-12-10）
         for (int i = 0; i <= TPATH_LEN ; i++)
             out <<  QString::number(toolpath1_b[i]) << "," <<
                     QString::number(toolpath1_x[i]) << "," <<
                     QString::number(toolpath1_z[i]) << "," <<
                     QString::number(toolpath1_t[i]) << "," <<
-                    DATA_3D->frontZ[i] << "," <<
-                    DATA_3D->rearZ[i] << "\n";
+                    DATA_3D->frontZ[i % TPATH_LEN] << "," <<
+                    DATA_3D->rearZ[i % TPATH_LEN] << "\n";
     }
     else{
         qDebug() << "\nCan not Open File  [MechaArrayFinish.csv]\n";
@@ -4110,16 +4148,17 @@ bool toolPath::CalcToolPathGloove()
     if (fileW2.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QTextStream out(&fileW2);
         out << "B,X,Zup,Zdn,ZupOff,ZdnOff,T,Front,Rear" << "\n";
+        //frontZ/rearZ/offsetZ は TPATH_LEN(1000)個なので i % TPATH_LEN（i=1000 で範囲外を読むと、gcc -O2 がループの終わりを消して無限ループ→例外になる。ラズパイで発生 2026-12-10）
         for (int i = 0; i <= TPATH_LEN ; i++) {
             out << QString::number(toolpath1_b[i]) << ","
                 << QString::number(toolpath1_x[i]) << ","
                 << QString::number(toolpath1_z[i]) << ","
                 << QString::number(toolpath2_z[i]) << ","
-                << QString::number(offsetZup[i])   << ","
-                << QString::number(offsetZdn[i])   << ","
+                << QString::number(offsetZup[i % TPATH_LEN])   << ","
+                << QString::number(offsetZdn[i % TPATH_LEN])   << ","
                 << QString::number(toolpath1_t[i]) << ","
-                << DATA_3D->frontZ[i] << ","
-                << DATA_3D->rearZ[i] << "\n";
+                << DATA_3D->frontZ[i % TPATH_LEN] << ","
+                << DATA_3D->rearZ[i % TPATH_LEN] << "\n";
         }
     }
     else{
@@ -4635,13 +4674,14 @@ bool toolPath::CalcToolPathSafetyBevel()
         if (fileW2.open(QIODevice::WriteOnly | QIODevice::Text)) {
             QTextStream out(&fileW2);
             out << "B,X,Z,T,Front,Rear" << "\n";
+            //frontZ/rearZ/offsetZ は TPATH_LEN(1000)個なので i % TPATH_LEN（i=1000 で範囲外を読むと、gcc -O2 がループの終わりを消して無限ループ→例外になる。ラズパイで発生 2026-12-10）
             for (int i = 0; i <= TPATH_LEN ; i++)
                 out << QString::number(safetyPath_b[i])  << ","
                     << QString::number(safetyPath_x[i]) << ","
                     << QString::number(safetyPath_z[i]) << ","
                     << QString::number(safetyPath_t[i]) << ","
-                    << DATA_3D->frontZ[i] << ","
-                    << DATA_3D->rearZ[i] << "\n";
+                    << DATA_3D->frontZ[i % TPATH_LEN] << ","
+                    << DATA_3D->rearZ[i % TPATH_LEN] << "\n";
         }
         else{
             qDebug() << "Can not Open File" << fname2;

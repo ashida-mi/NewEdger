@@ -662,7 +662,14 @@ void MainWindow::executeStart()
         return;
     }
     //防水ドアをチェック,開ならなにもしない
-    if (Global::doorOpened) {
+    //  設定画面の Door safety（door_opens_to_cmb）2026-12-10
+    //    "Stop Processing"     : ドアが開なら加工しない（ドアセンサー有効。未設定もこちら）
+    //    "Continue Processing" : ドアの状態にかかわらず加工する（ドアセンサー無効）
+    const bool doorSensorEnabled = !SETTING_DB->get("door_opens_to_cmb").startsWith("Continue");
+    if (!doorSensorEnabled) {
+        qDebug() << "Door safety: Continue Processing (door sensor disabled)";
+    }
+    if (doorSensorEnabled && Global::doorOpened) {
         toast("Please Door Close....", this);
         if (Global::isTestWithoutMecha)
             Global::doorOpened = false;
