@@ -386,10 +386,20 @@ int GrooveCoarsePick(const double* z, const double* x, int n, double riseMin, do
 //  両側の斜面で X が「最小X + level」になるZを直線補間で求め、その真ん中を中心とする
 //  （山の上が平らでも、左右対称なら中心が出る。2次式の近似は平らな山だと不安定なので使わない）
 //  戻り値: 0 = OK、-1 = 当たらない、-2/-3 = 小さい側/大きい側の斜面が測定範囲に無い
-int GrooveFineCenter(const double* z, const double* x, int n, double level, double* zCenter, double* xMin)
+int GrooveFineCenter(const double* z, const double* xin, int n, double level, double* zCenter, double* xMin)
 {
 	int a, b;
 	double m;
+	//1点だけの谷（両隣より 0.5mm 以上小さい）は、当たっていないのに STALL した誤検出なので除く 2026-12-11
+	//  細かい測定は 0.2mm 刻みで、山の上は約 1.2mm の幅があるので、本物の山が1点だけになることはない
+	double x[40];
+	if (n > 40) n = 40;
+	for (int i = 0; i < n; ++i) x[i] = xin[i];
+	for (int i = 1; i < n - 1; ++i) {
+		if (xin[i] < xin[i - 1] - 0.5 && xin[i] < xin[i + 1] - 0.5) {
+			x[i] = (xin[i - 1] < xin[i + 1]) ? xin[i - 1] : xin[i + 1];
+		}
+	}
 	if (grvFlatRun(x, n, &a, &b, &m) < 0) return -1;
 	double th = m + level;
 	double zl = 0.0, zr = 0.0;

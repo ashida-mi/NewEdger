@@ -4264,6 +4264,7 @@ void actionStoneAlignment(void)
 	#define GRV_FINE_MARGIN	1.0		//細かい測定: 平らな所の外側へ(mm)
 	#define GRV_RISE_MIN	0.6		//山の両側で最小Xよりこれ以上大きい所が必要(mm)（溝の落差は約1.4mm）
 	#define GRV_LEVEL		0.3		//中心を求める斜面の高さ: 最小X + これ(mm)
+	#define GRV_BACK		1.3		//当たったあとに X を下げる量(mm)。ほかの砥石と同じ 1.0（前は 1.8）2026-12-11 -> 1.3にしたashida
 	static int grvPhase;			//0:粗い測定 1:細かい測定
 	static int grvIdx;				//測定の番号
 	static int grvN;				//粗い測定の点数（延長を含む）
@@ -4273,6 +4274,15 @@ void actionStoneAlignment(void)
 	static double grvFineStart;		//細かい測定の最初のZ(mm)
 	static double grvNextZmm;		//次に測るZ(mm)
 	static double grvZ[40], grvX[40];	//粗い測定（Zの小さい順）
+	//誤検出（当たっていないのにSTALL）対策 2026-12-11:
+	//  最初に当たった点と、それまでの最小Xより GRV_SUSPECT 以上小さい点は、同じZでもう一度当てて確かめる
+	#define GRV_SUSPECT		0.1		//(mm)
+	#define GRV_AGREE		0.15	//2回の差がこれ以内なら本物(mm)
+	static double grvRefMin;		//それまでに当たった点の最小X(mm)
+	static int grvRetry;			//0:通常 1:確かめ直し中
+	static double grvSuspectX;		//確かめ直す前の値
+	static double grvCoarseCenter;	//粗い測定の山の中心(mm)（細かい測定の結果と比べる）
+	static double grvCoarseMin;		//粗い測定の最小X(mm)
 
 	enum
 	{
@@ -4334,6 +4344,8 @@ void actionStoneAlignment(void)
 			grvN = 0;
 			grvExt = 0;
 			grvC = Z_FEEDstp(startZpos);	//粗い測定は 今のZoffset を中心に
+			grvRefMin = GRV_MISS;
+			grvRetry = 0;
 			grvNextZmm = grvC - GRV_COARSE_STEP * (GRV_COARSE_N / 2);
 
 		}
@@ -4494,10 +4506,30 @@ void actionStoneAlignment(void)
 			if (!hit && !miss) break;
 			double zv = Z_FEEDstp(z_position);
 			double xv = hit ? X_FEEDstp(x_position) : GRV_MISS;
+			//---誤検出の確かめ直し---
+			if (grvRetry == 0 && hit && (grvRefMin >= GRV_MISS || xv < grvRefMin - GRV_SUSPECT)) {
+				//それまでより急に小さい → 同じZでもう一度当てる（Zは動かさない）
+				fprintf(stdout, "G%c[%2d] Z:%0.2f X:%0.2f suspect (min %0.2f) -> retry\r\n", grvPhase ? 'F' : 'C', grvIdx, zv, xv, grvRefMin);
+				grvRetry = 1;
+				grvSuspectX = xv;
+				nextXpos = x_position - X_FEEDmm(GRV_BACK);
+				x_motor_initial_SmallCurrent(MotDefCurX);
+				StnAlgPhaseNext(SALG_STALL_WAIT1);
+				break;
+			}
+			if (grvRetry == 1) {
+				grvRetry = 0;
+				//2回がほぼ同じなら本物。違ったら1回目は誤検出なので、大きい方（あとの値など）を使う
+				if (!(hit && fabs(xv - grvSuspectX) <= GRV_AGREE)) {
+					fprintf(stdout, "  retry X:%s -> first value %0.2f was a false stall\r\n", hit ? "hit" : "no contact", grvSuspectX);
+					if (hit && xv < grvSuspectX) xv = grvSuspectX;	//あとの値も小さければ大きい方
+				}
+			}
+			if (hit && xv < grvRefMin) grvRefMin = xv;
 			if (hit) fprintf(stdout, "G%c[%2d] Z:%0.2f X:%0.2f\r\n", grvPhase ? 'F' : 'C', grvIdx, zv, xv);
 			else     fprintf(stdout, "G%c[%2d] Z:%0.2f X:----(no contact)\r\n", grvPhase ? 'F' : 'C', grvIdx, zv);
-			//次に Z を動かす前の X: 当たったら 1.8mm 後退、当たらなければ最初の位置まで戻す
-			nextXpos = hit ? x_position - X_FEEDmm(1.8) : startXpos;
+			//次に Z を動かす前の X: 当たったら GRV_BACK 後退、当たらなければ最初の位置まで戻す
+			nextXpos = hit ? x_position - X_FEEDmm(GRV_BACK) : startXpos;
 			++grvIdx;
 
 			//===== 1) 粗い測定 =====
@@ -4514,6 +4546,8 @@ void actionStoneAlignment(void)
 						fprintf(stdout, "Groove coarse: ridge Z:%0.2f-%0.2f minX:%0.2f\r\n", zLo, zHi, xm);
 						grvPhase = 1;
 						grvIdx = 0;
+						grvCoarseCenter = (zLo + zHi) / 2.0;
+						grvCoarseMin = xm;
 						grvFineStart = zLo - GRV_FINE_MARGIN;
 						grvFineN = (int)((zHi - zLo + 2.0 * GRV_FINE_MARGIN) / GRV_FINE_STEP + 0.5) + 1;
 						if (grvFineN > 40) grvFineN = 40;
@@ -4557,6 +4591,13 @@ void actionStoneAlignment(void)
 					if (q != 0) {
 						fprintf(stdout, "Groove: ridge slope not found in fine range (%d)!!\r\n", q);
 						stnAlgStatus = 3;
+						StnAlgPhaseNext(SALG_ERROR);
+						break;
+					}
+					//粗い測定と細かい測定が合わない → 誤検出が混ざった可能性があるのでエラー（見当違いの値を書かない）
+					if (fabs(zc - grvCoarseCenter) > 0.5 || fabs(xm - grvCoarseMin) > 0.3) {
+						fprintf(stdout, "Groove: coarse/fine mismatch (Z %0.2f/%0.2f, X %0.2f/%0.2f)!!\r\n", grvCoarseCenter, zc, grvCoarseMin, xm);
+						stnAlgStatus = 4;
 						StnAlgPhaseNext(SALG_ERROR);
 						break;
 					}
