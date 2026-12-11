@@ -172,6 +172,12 @@ int ChuckErrStatus;
 //砥石のキャリブレーション
 int stnAlgPhase;
 int stnAlgStatus;
+//厚みアライメント: 3つまとめて書くまでの値 2026-12-11
+static float trcAlgnPendXp, trcAlgnPendZup;
+//溝砥石の自動キャリブレーションの結果（Job.c で使う）2026-12-11
+double GrooveRidgeZ;	//山の中心のZ(mm)（ジグ中心の位置）
+double GrooveRidgeX;	//山の最小X(mm)
+int GrooveFineN;		//細かい測定の点数（StalTabel に入っている）
 
 //砥石のキャリブレーション確認
 int stnAlgChkPhase;
@@ -3711,7 +3717,8 @@ void actionTrace(void)
 				if (TraceAlignment == 1) {
 					fprintf(stdout, "<<<Trace Alignment>>> EncR[%d] NewAlgnX[%d] OldAlgnX[%d]\r\n", encR, x_position, x_base);
 					//初期位置デバッグ表示 ★ジグを測定したときの x_position が AlgnTrcXp になる★
-					SetValueData(AlgnTrcXp, (float)x_position);
+					//書き込みは下側(AlgnThiZdn)を測ったあとに3つまとめて（範囲チェックのため）2026-12-11
+					trcAlgnPendXp = (float)x_position;
 				}
 				//テストなら1点のShapeデータとしてX値も記録する
 				else { //TraceAlignment == 2
@@ -3808,8 +3815,8 @@ void actionTrace(void)
 				setVal = setVal - (double)ReadValueData(AlgnJigThic);
 				//3)サクションカップ差分をマイナス
 				setVal = setVal - DIFF_SUCTIONCUP;
-				//3)上側厚みアライメント(AlgnThiZup)をセット
-				SetValueData(AlgnThiZup, (float)setVal);
+				//3)上側厚みアライメント(AlgnThiZup)は下側を測ったあとにまとめて書く 2026-12-11
+				trcAlgnPendZup = (float)setVal;
 				zStep = X_FEEDmm(setVal); //デバッグ用
 				//fprintf(stdout, "<<<Thickness Alignment Up  >>> Z:%d [%0.2f]\r\n", zStep, setVal);
 			}
@@ -3851,7 +3858,27 @@ void actionTrace(void)
 				setVal = Z_FEEDstp(zStep);
 				//2)サクションカップ差分をマイナス
 				setVal = setVal - DIFF_SUCTIONCUP;
-				//3)下側厚みアライメント(AlgnThiZdn)をセット
+				//3)今の値から±5mm以上違うものがあれば、3つとも書き込まないでエラー 2026-12-11
+				//  AlgnTrcXp は X のステップ数なので mm に直して比べる
+				{
+					const double LIM = 5.0;
+					double dXp  = X_FEEDstp((int)trcAlgnPendXp) - X_FEEDstp((int)ReadValueData(AlgnTrcXp));
+					double dZup = trcAlgnPendZup - ReadValueData(AlgnThiZup);
+					double dZdn = setVal - ReadValueData(AlgnThiZdn);
+					//まだ一度も設定されていない（0）ものはチェックしない
+					if (ReadValueData(AlgnTrcXp) == 0.0) dXp = 0.0;
+					if (ReadValueData(AlgnThiZup) == 0.0) dZup = 0.0;
+					if (ReadValueData(AlgnThiZdn) == 0.0) dZdn = 0.0;
+					if (fabs(dXp) >= LIM || fabs(dZup) >= LIM || fabs(dZdn) >= LIM) {
+						fprintf(stdout, "Thickness alignment range over!! dXp:%0.2f dZup:%0.2f dZdn:%0.2f (mm) -> not changed\r\n", dXp, dZup, dZdn);
+						TraceErrStatus = 9;	//エラー番号（範囲外）
+						TracePhaseNext(TRC_TraceDone);
+						break;
+					}
+					SetValueData(AlgnTrcXp, trcAlgnPendXp);
+					SetValueData(AlgnThiZup, trcAlgnPendZup);
+				}
+				//下側厚みアライメント(AlgnThiZdn)をセット
 				SetValueData(AlgnThiZdn, (float)setVal);
 				zStep = X_FEEDmm(setVal); //デバッグ用
 				//fprintf(stdout, "<<<Thickness Alignment Down>>> Z:%d [%0.2f]\r\n", zStep, setVal);
@@ -4224,6 +4251,28 @@ void actionStoneAlignment(void)
 	static int STEP_OVER;		//前回キャリブレーションと大きく違う時    ★空振り防止2★
 	static int ATT_MAX;		// = 19;
 	static int safetyIndex;	//面取り砥石専用ダウンカウンタ
+	//----溝砥石: 粗い測定で山を探してから、そのまわりを細かく測る 2026-12-11----
+	//  前の方法（今のZoffsetから上下に0.2mm刻み、2次式で近似）は、Zoffsetが数mmずれていると山が測定範囲の端にしか入らず、
+	//  平らな胴や空振りの点まで近似に入って見当違いの値になっていた
+	//  1) 粗い測定: 今のZoffset ±4.0mm を 0.5mm 刻み（17点）。山の片側の落ち込みが確かめられなければ、その側へ 0.5mm ずつ最大8点延長
+	//  2) 細かい測定: 山の上の平らな所 ±1.0mm を 0.2mm 刻み
+	//  3) 中心: 両側の斜面で X が「最小X + 0.3mm」になるZの真ん中（山の上が平らでもずれない）
+	#define GRV_COARSE_N	17		//粗い測定の点数
+	#define GRV_COARSE_STEP	0.5		//粗い測定の刻み(mm)
+	#define GRV_EXT_MAX		8		//粗い測定の延長の最大点数
+	#define GRV_FINE_STEP	0.2		//細かい測定の刻み(mm)
+	#define GRV_FINE_MARGIN	1.0		//細かい測定: 平らな所の外側へ(mm)
+	#define GRV_RISE_MIN	0.6		//山の両側で最小Xよりこれ以上大きい所が必要(mm)（溝の落差は約1.4mm）
+	#define GRV_LEVEL		0.3		//中心を求める斜面の高さ: 最小X + これ(mm)
+	static int grvPhase;			//0:粗い測定 1:細かい測定
+	static int grvIdx;				//測定の番号
+	static int grvN;				//粗い測定の点数（延長を含む）
+	static int grvExt;				//延長した点数
+	static int grvFineN;			//細かい測定の点数
+	static double grvC;				//粗い測定の中心(mm)
+	static double grvFineStart;		//細かい測定の最初のZ(mm)
+	static double grvNextZmm;		//次に測るZ(mm)
+	static double grvZ[40], grvX[40];	//粗い測定（Zの小さい順）
 
 	enum
 	{
@@ -4249,6 +4298,7 @@ void actionStoneAlignment(void)
 
 	//起動時
 	case SALG_BEGIN:
+		stnAlgStatus = 0;	//0:成功 それ以外:エラー（Job側で値を書き込まない）2026-12-11
 		memset(StalTabelX, 0, sizeof(StalTabelX)); // Xバッファクリア
 		memset(StalTabelZ, 0, sizeof(StalTabelZ)); // Zバッファクリア
 		up_down = true;	//最初はUP
@@ -4277,8 +4327,14 @@ void actionStoneAlignment(void)
 		//溝の砥石なら
 		else if (WheelSelect == Groove) {
 			ONE_STEP_OVER = X_FEEDmm(1.8);	//★空振り防止1★ 溝は段差が大きいのでここだけ大きい
-			STEP_OVER = X_FEEDmm(3.0);		//★空振り防止2★
+			STEP_OVER = X_FEEDmm(3.0);		//★空振り防止2★ ここまで進んで当たらなければ「当たらない」として次へ
 			ATT_MAX = 19;
+			grvPhase = 0;
+			grvIdx = 0;
+			grvN = 0;
+			grvExt = 0;
+			grvC = Z_FEEDstp(startZpos);	//粗い測定は 今のZoffset を中心に
+			grvNextZmm = grvC - GRV_COARSE_STEP * (GRV_COARSE_N / 2);
 
 		}
 		//面取り砥石なら
@@ -4327,9 +4383,13 @@ void actionStoneAlignment(void)
 
 	//Z移動の刻み移動
 	case SALG_APP_ZMOV:
+		//溝: 測定の番号から Z を決める（一方向に進める）
+		if (WheelSelect == Groove) {
+			z_destination = Z_FEEDmm(grvNextZmm);
+		}
 		//カウンタアップして規定数実行すると終わり
 		//UP
-		if (up_down) {
+		else if (up_down) {
 			if (attCount == 0) {
 				z_destination = z_position; //カウンタ=0の時はZ移動なし
 			}
@@ -4428,67 +4488,89 @@ void actionStoneAlignment(void)
 	//溝砥石
 	case SALG_STALL_G:
 		x_motor_forward();	//前進
-		//現在のXキャリブレーション値を大きく上回ったときはエラーに  ★溝の上に砥石が無いときは救えない★
-		if (x_position > curXalign + STEP_OVER) {
-			fprintf(stdout, "X Over_1![%0.2f]\r\n", X_FEEDstp(x_position));
-			StnAlgPhaseNext(SALG_ERROR); //Error
-			break;
-		}
-		//☆----- STALLを検出した-------☆
-		if (XisMotorStall) {
-			preStepX = x_position; //STALL検出したときのX_Step
-			//中心からUPなら
-			if (up_down) {
-				StalTabelX[ATT_CENTER - attCount + 0] = X_FEEDstp(x_position);
-				StalTabelZ[ATT_CENTER - attCount + 0] = Z_FEEDstp(z_position);
-			}
-			//中心からDOWNなら
-			else {
-				StalTabelX[ATT_CENTER + attCount + 1] = X_FEEDstp(x_position);;
-				StalTabelZ[ATT_CENTER + attCount + 1] = Z_FEEDstp(z_position);
-			}
-			//次は今より??mm後退させる ★溝は落差が1.4mmあるので谷から攻めた場合はそれ以上は必要 
-			nextXpos = x_position - X_FEEDmm(1.8); //次回 = 今回 - 1.8mm
+		{
+			bool hit  = XisMotorStall;									//当たった
+			bool miss = (!hit && x_position > curXalign + STEP_OVER);	//ここまで進んで当たらない（砥石が無い所）
+			if (!hit && !miss) break;
+			double zv = Z_FEEDstp(z_position);
+			double xv = hit ? X_FEEDstp(x_position) : GRV_MISS;
+			if (hit) fprintf(stdout, "G%c[%2d] Z:%0.2f X:%0.2f\r\n", grvPhase ? 'F' : 'C', grvIdx, zv, xv);
+			else     fprintf(stdout, "G%c[%2d] Z:%0.2f X:----(no contact)\r\n", grvPhase ? 'F' : 'C', grvIdx, zv);
+			//次に Z を動かす前の X: 当たったら 1.8mm 後退、当たらなければ最初の位置まで戻す
+			nextXpos = hit ? x_position - X_FEEDmm(1.8) : startXpos;
+			++grvIdx;
 
-			//溝と面取りの場合は minXを記憶
-			if (attCount > 0 && minX > X_FEEDstp(x_position)) minX = X_FEEDstp(x_position);
-
-			//====片側の終了条件======================================
-			//回数が最大、または溝で頂点(min)より??mm大きいなら頂点は検出したので次へ…
-			if (++attCount > ATT_MAX  || X_FEEDstp(x_position) - minX > 0.6) { // 0.8 -> 0.6
-				if (attCount > ATT_MAX) fprintf(stdout, "Att Count Over\r\n");
-				if (X_FEEDstp(x_position) - minX > 0.8) fprintf(stdout, "Stone Top found![%0.2f, %0.2f]\r\n", X_FEEDstp(x_position), minX);
-				//UPならDOWNへ移行
-				if (up_down) {
-					up_down = false; //DOWN
-					StnAlgPhaseNext(SALG_INI_X_MOVE); //X,Z初期位置へ
+			//===== 1) 粗い測定 =====
+			if (grvPhase == 0) {
+				if (grvN < 40) grvN = GrooveInsertSorted(grvZ, grvX, grvN, zv, xv);
+				if (grvIdx < GRV_COARSE_N) {
+					grvNextZmm = grvC - GRV_COARSE_STEP * (GRV_COARSE_N / 2) + GRV_COARSE_STEP * grvIdx;
 				}
-				//DOWNなら終了
 				else {
-					StnAlgPhaseNext(SALG_END);
+					double zLo = 0.0, zHi = 0.0, xm = 0.0;
+					int r = GrooveCoarsePick(grvZ, grvX, grvN, GRV_RISE_MIN, &zLo, &zHi, &xm);
+					if (r == 0) {
+						//山が見つかった → 細かい測定へ
+						fprintf(stdout, "Groove coarse: ridge Z:%0.2f-%0.2f minX:%0.2f\r\n", zLo, zHi, xm);
+						grvPhase = 1;
+						grvIdx = 0;
+						grvFineStart = zLo - GRV_FINE_MARGIN;
+						grvFineN = (int)((zHi - zLo + 2.0 * GRV_FINE_MARGIN) / GRV_FINE_STEP + 0.5) + 1;
+						if (grvFineN > 40) grvFineN = 40;
+						grvNextZmm = grvFineStart;
+						nextXpos = startXpos;	//Zを大きく動かすので最初の位置まで戻す
+						memset(StalTabelX, 0, sizeof(StalTabelX));
+						memset(StalTabelZ, 0, sizeof(StalTabelZ));
+					}
+					else if ((r == -2 || r == -3) && grvExt < GRV_EXT_MAX && grvN < 40) {
+						//山の片側が範囲の外 → その側へ延長
+						++grvExt;
+						if (r == -2) {
+							grvNextZmm = grvZ[0] - GRV_COARSE_STEP;			//Zの小さい側へ
+							nextXpos = startXpos;							//反対側へ戻るので最初の位置まで戻す
+						}
+						else {
+							grvNextZmm = grvZ[grvN - 1] + GRV_COARSE_STEP;	//Zの大きい側へ
+						}
+						fprintf(stdout, "Groove coarse: extend to Z:%0.2f\r\n", grvNextZmm);
+					}
+					else {
+						fprintf(stdout, (r == -1) ? "Groove: no contact in Z range!!\r\n"
+						                          : "Groove: ridge not found in Z range (%d)!!\r\n", r);
+						stnAlgStatus = 2;
+						StnAlgPhaseNext(SALG_ERROR);
+						break;
+					}
 				}
-				break;
 			}
-			//=======================================================
-			//電流を戻して…
+			//===== 2) 細かい測定 =====
+			else {
+				StalTabelZ[grvIdx - 1] = zv;	//Zの小さい順に入る。Job.c でログに出す
+				StalTabelX[grvIdx - 1] = xv;
+				if (grvIdx < grvFineN) {
+					grvNextZmm = grvFineStart + GRV_FINE_STEP * grvIdx;
+				}
+				else {
+					//3) 中心を求めて終わり（値の書き込みは Job.c）
+					double zc = 0.0, xm = 0.0;
+					int q = GrooveFineCenter(StalTabelZ, StalTabelX, grvFineN, GRV_LEVEL, &zc, &xm);
+					if (q != 0) {
+						fprintf(stdout, "Groove: ridge slope not found in fine range (%d)!!\r\n", q);
+						stnAlgStatus = 3;
+						StnAlgPhaseNext(SALG_ERROR);
+						break;
+					}
+					GrooveRidgeZ = zc;
+					GrooveRidgeX = xm;
+					GrooveFineN = grvFineN;
+					fprintf(stdout, "Groove fine: ridge center Z:%0.3f minX:%0.3f\r\n", zc, xm);
+					StnAlgPhaseNext(SALG_END);
+					break;
+				}
+			}
+			//電流を戻して次の測定へ
 			x_motor_initial_SmallCurrent(MotDefCurX);
 			StnAlgPhaseNext(SALG_STALL_WAIT1); //wait
-		}
-		//***砥石が無いなどの原因で行き過ぎ対策****
-		//前回より今回の方がXXstep大きい場合は行き過ぎ判定
-		if (attCount > 1 && x_position - preStepX > ONE_STEP_OVER) {
-			fprintf(stdout, "Step Over!![%d %d]\r\n", x_position, preStepX);
-			//UP中ならDOWNへ
-			if (up_down) {
-				up_down = false; //DOWN
-				StnAlgPhaseNext(SALG_INI_X_MOVE); //X,Z初期位置へ 
-				break;
-			}
-			//DOWN中なら終わり
-			else {
-				StnAlgPhaseNext(SALG_END);
-				break;
-			}
 		}
 		break;
 #pragma endregion
@@ -4668,6 +4750,7 @@ void actionStoneAlignment(void)
 		break;
 
 	case SALG_ERROR:
+		if (stnAlgStatus == 0) stnAlgStatus = 1;	//エラー（Job側で値を書き込まない）
 		StnAlgPhaseNext(SALG_END);
 		fprintf(stdout, "Stone Algnment Error!!\r\n");
 		break;

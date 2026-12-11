@@ -61,3 +61,8 @@ extern void timer6_SetValue(uint32_t period);
 extern uint32_t timer0_RradValue();
 extern uint32_t timer6_RradValue();
 extern bool QuadraticFitting(double* xTable, double* yTable, int N, double *xx, double *yy);
+//Groove wheel auto calibration helpers (2026-12-11)
+#define GRV_MISS 9999.0	//no contact (X limit reached)
+extern int GrooveCoarsePick(const double* z, const double* x, int n, double riseMin, double* zLo, double* zHi, double* xMin);
+extern int GrooveFineCenter(const double* z, const double* x, int n, double level, double* zCenter, double* xMin);
+extern int GrooveInsertSorted(double* z, double* x, int n, double zv, double xv);

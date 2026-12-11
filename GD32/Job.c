@@ -1311,6 +1311,24 @@ void JobBevelCut(void)
 //  ALGNE   : 完了。移動量を砥石の Xoffset/Zoffset に反映（VDATAでRPiへ）→ X退避・原点復帰 → "ALGN_DONE"
 //  ALGNC   : 取消し。記録しないで X退避・原点復帰 → "ALGN_CANCEL"
 //  STOP    : マニュアル中なら取消しと同じ動き → "ALGN_ERROR"
+extern double GrooveRidgeZ;	//mecha.c: 溝の山の中心のZ(mm)
+extern double GrooveRidgeX;	//mecha.c: 溝の山の最小X(mm)
+extern int GrooveFineN;
+//===== キャリブレーション結果の範囲チェック 2026-12-11 =====
+//  新しい値が今の値から ±CALIB_CHANGE_LIMIT(mm) 以上違ったら、書き込まないでエラーにする（ALGN_ERROR,RANGE）
+#define CALIB_CHANGE_LIMIT	5.0
+static bool calibInRange(int id, double newVal)
+{
+	double oldVal = ReadValueData(id);
+	if (oldVal == 0.0) return true;	//まだ一度も設定されていない（0）ならチェックしない
+	if (fabs(newVal - oldVal) >= CALIB_CHANGE_LIMIT) {
+		fprintf(stdout, "Calibration range over!! id:%d old:%0.3f new:%0.3f (limit +-%0.1f mm) -> not changed\r\n",
+		        id, oldVal, newVal, CALIB_CHANGE_LIMIT);
+		return false;
+	}
+	return true;
+}
+
 bool UiManualCalib = false;
 volatile int UiCalibReq = 0;
 volatile int UiCalibAxis = 0;
@@ -1359,7 +1377,7 @@ void JobStoneAlignment(void)
 	static double zBefore, zAfter;	// Before,After
 	double algnTmpX, algnTmpZ;
 	static int algnStoneX, algnStoneZ;
-	static int endMsg;	//0:ALGN_DONE 1:ALGN_CANCEL 2:ALGN_ERROR（UIマニュアル）
+	static int endMsg;	//0:ALGN_DONE 1:ALGN_CANCEL 2:ALGN_ERROR 3:ALGN_ERROR,RANGE（今の値から±5mm以上）
 	char msg[48];
 	bool isFlat = (WheelSelect == PlasticRough || WheelSelect == GlassRough || WheelSelect == FinishFlat || WheelSelect == PolishFlat);
 
@@ -1495,8 +1513,13 @@ void JobStoneAlignment(void)
 			//for (int i = 0; i < 40; ++i) {
 			//	fprintf(stdout, "%0.2f,%0.2f\n", StalTabelZ[i], StalTabelX[i]);
 			//}
+			//=====STALLの測定がエラーなら値を書き込まない（前は途中までのデータで書き込んでいた）2026-12-11
+			if (stnAlgStatus != 0) {
+				fprintf(stdout, "Stone alignment error (%d): offsets not changed\r\n", stnAlgStatus);
+				endMsg = 2;	//ALGN_ERROR
+			}
 			//=====平砥石なら
-			if (WheelSelect == PlasticRough || WheelSelect == GlassRough || WheelSelect == FinishFlat || WheelSelect == PolishFlat) {
+			else if (WheelSelect == PlasticRough || WheelSelect == GlassRough || WheelSelect == FinishFlat || WheelSelect == PolishFlat) {
 				#define FLAT_COUNT_MAX 5
 				fprintf(stdout, "<<<<F-TABLE>>>>>>\n");
 				for (int i = 0; i < FLAT_COUNT_MAX; ++i) {
@@ -1511,8 +1534,9 @@ void JobStoneAlignment(void)
 				double aveX = totalX / (double)(FLAT_COUNT_MAX);
 				//パラメータをセット
 				aveX = aveX + ReadValueData(AlgnJigRad); //結果Xからジグの半径を足す
-				SetValueData(algnStoneX, (float)aveX);	//砥石の Xoffset
 				fprintf(stdout, "FLAT Xoffset:%0.2f\n", aveX);
+				if (!calibInRange(algnStoneX, aveX)) { endMsg = 3; break; }	//今の値から±5mm以上 → 書き込まない
+				SetValueData(algnStoneX, (float)aveX);	//砥石の Xoffset
 			}
 			//=====ヤゲン砥石なら
 			else if (WheelSelect == FinishBevel || WheelSelect == PolishBevel) {
@@ -1544,51 +1568,31 @@ void JobStoneAlignment(void)
 			//	zz = zz + DIFF_SUCTIONCUP;					///サクションカップの高さの差をプラス
 				zz = zz - DIFF_SUCTIONCUP;					///サクションカップの高さの差をマイナス
 				xx = maxX + ReadValueData(AlgnJigRad);		//頂点にジグの半径(25mm)を足す ★式で求めたxxはなまっているので使わない
+				fprintf(stdout,"BEVEL Xoffset:%0.2f Zoffset:%0.2f\n", xx, zz);
+				//今の値から±5mm以上 → 書き込まない
+				if (!calibInRange(algnStoneX, xx) || !calibInRange(algnStoneZ, zz)) { endMsg = 3; break; }
 				//パラメータをセット
 				SetValueData(algnStoneZ, (float)zz);	//砥石の Zoffset	
 				SetValueData(algnStoneX, (float)xx);	//砥石の Xoffset
-				fprintf(stdout,"BEVEL Xoffset:%0.2f Zoffset:%0.2f\n", xx, zz);
 			}
 			//=====溝の砥石なら
 			else if (WheelSelect == Groove) {
-				///////★第1弾★ 有効なテーブルをそのまま使う///////
-				//テーブルの整理（前が空いているので詰める）
-				int start = 0, N = 0;
-				for (int i = 0; i < 40; ++i) {
-					if (StalTabelZ[i] != 0.0 && StalTabelX[i] != 0.0) {
-						start = i;
-						break;
-					}
+				//mecha.c（actionStoneAlignment）が、粗い測定 → 細かい測定 で山の中心まで求めている 2026-12-11
+				fprintf(stdout, "<<<<G-TABLE N=%d (fine)>>>>>>\n", GrooveFineN);
+				for (int i = 0; i < GrooveFineN && i < 40; ++i) {
+					if (StalTabelX[i] >= GRV_MISS) fprintf(stdout, "%0.2f,----\n", StalTabelZ[i]);
+					else                           fprintf(stdout, "%0.2f,%0.2f\n", StalTabelZ[i], StalTabelX[i]);
 				}
-				double minX = 100.0;
-				for (int i = 0; i < 40; ++i) {
-					if (StalTabelZ[start + i] == 0.0 && StalTabelX[start + i] == 0.0) {
-						break;
-					}
-					else {
-						StalTabelZ[i] = StalTabelZ[start + i];
-						StalTabelX[i] = StalTabelX[start + i];
-						//同時にMINを探す
-						if (StalTabelX[i] < minX) minX = StalTabelX[i];
-						++N;
-					}
-				}
-				fprintf(stdout, "<<<<G-TABLE>>>>>>\n");
-				for (int i = 0; i < N; ++i) {
-					fprintf(stdout, "%0.2f,%0.2f\n", StalTabelZ[i], StalTabelX[i]);
-				}
-				//最小二乗法で頂点を求める
-				double zz, xx;
-				bool succeed = QuadraticFitting(StalTabelZ, StalTabelX, N, &zz, &xx);
-				zz = zz - ReadValueData(AlgnJigThic) / 2.0; //結果Zからジグの厚み半分(1.25mm)をマイナスする
-			//	zz = zz + DIFF_SUCTIONCUP;					///サクションカップの高さの差をプラス
-				zz = zz - DIFF_SUCTIONCUP;					///サクションカップの高さの差をマイナス
-				xx = minX + ReadValueData(AlgnJigRad);		//頂点にジグの半径(25mm)を足す ★式で求めたxxは拡張しているので使ってはいけない
+				double zz = GrooveRidgeZ;								//山の中心 = ジグ中心の位置
+				zz = zz - ReadValueData(AlgnJigThic) / 2.0;				//ジグの厚み半分をマイナス
+				zz = zz - DIFF_SUCTIONCUP;								//サクションカップの高さの差をマイナス
+				double xx = GrooveRidgeX + ReadValueData(AlgnJigRad);	//山（Xが一番小さい所）にジグの半径を足す
+				fprintf(stdout, "GROOVE Xoffset:%0.2f Zoffset:%0.2f\n", xx, zz);
+				//今の値から±5mm以上 → 書き込まない
+				if (!calibInRange(algnStoneX, xx) || !calibInRange(algnStoneZ, zz)) { endMsg = 3; break; }
 				//パラメータをセット
 				SetValueData(algnStoneZ, (float)zz);	//砥石の Zoffset	
 				SetValueData(algnStoneX, (float)xx);	//砥石の Xoffset
-				fprintf(stdout, "GROOVE Xoffset:%0.2f Zoffset:%0.2f\n", xx, zz, minX, ReadValueData(AlgnJigRad));
-			//	fprintf(stdout, "minX:%0.2f AlgnJigRad:%0.2f\n", minX, ReadValueData(AlgnJigRad));
 			}
 			//=====面取り砥石なら
 			else if (WheelSelect == SafetyLower || WheelSelect == SafetyUpper) {
@@ -1630,6 +1634,14 @@ void JobStoneAlignment(void)
 				const double LOWER_X = +1.18;	//下側の切削中心のX差分
 				const double UPPER_Z = +1.30;	//上側の切削中心のZ差分 Z2 Z1とZ2の差 = 2.86
 				const double UPPER_X = +1.44;	//上側の切削中心のX差分
+				//今の値から±5mm以上 → 4つとも書き込まない
+				if (!calibInRange(Wheel8_Zoffset, zz + LOWER_Z) || !calibInRange(Wheel8_Xoffset, xx + LOWER_X) ||
+				    !calibInRange(Wheel9_Zoffset, zz + UPPER_Z) || !calibInRange(Wheel9_Xoffset, xx + UPPER_X)) {
+					fprintf(stdout, "SAFETY LOW X:%0.2f Z:%0.2f / UPP X:%0.2f Z:%0.2f (not changed)\n",
+					        (xx + LOWER_X), (zz + LOWER_Z), (xx + UPPER_X), (zz + UPPER_Z));
+					endMsg = 3;
+					break;
+				}
 				SetValueData(Wheel8_Zoffset, (float)(zz + LOWER_Z));	//Lowerの Zoffset	
 				SetValueData(Wheel8_Xoffset, (float)(xx + LOWER_X));	//Lowerの Xoffset
 				SetValueData(Wheel9_Zoffset, (float)(zz + UPPER_Z));	//Upperの Zoffset	
@@ -1713,10 +1725,13 @@ void JobStoneAlignment(void)
 				fprintf(stdout, "[Before] algnStoneX:%0.3f(mm) algnStoneZ:%0.3f(mm)\n", ReadValueData(algnStoneX), ReadValueData(algnStoneZ));
 				algnTmpX = ReadValueData(algnStoneX); //一旦現在のアライメントを取得
 				algnTmpX += xAfter - ReadValueData(AlgnXmagin) - xBefore; //現在値から加算 44.16 - 3 - 42 = -0.84
-				SetValueData(algnStoneX, algnTmpX);
 				algnTmpZ = ReadValueData(algnStoneZ); //一旦現在のアライメントを取得
 				algnTmpZ += zAfter - zBefore;//現在値から加算
-				SetValueData(algnStoneZ, algnTmpZ);
+				//今の値から±5mm以上 → 書き込まない 2026-12-11
+				if (calibInRange(algnStoneX, algnTmpX) && calibInRange(algnStoneZ, algnTmpZ)) {
+					SetValueData(algnStoneX, algnTmpX);
+					SetValueData(algnStoneZ, algnTmpZ);
+				}
 				fprintf(stdout, "[After ] algnStoneX:%0.3f(mm) algnStoneZ:%0.3f(mm)\n", ReadValueData(algnStoneX), ReadValueData(algnStoneZ));
 				fprintf(stdout, " *****Please execute command 'EEP C' *****\r\n");
 			}
@@ -1772,14 +1787,17 @@ void JobStoneAlignment(void)
 				fprintf(stdout, "[Before] algnStoneX:%0.3f(mm) algnStoneZ:%0.3f(mm)\n", ReadValueData(algnStoneX), ReadValueData(algnStoneZ));
 				//X: 開始位置はジグと砥石の間に余白(AlgnXmagin)があるので、動かした量から余白を引く（JOG版と同じ式）
 				//   Xを動かしていなければ記録しない（Zだけ直したときにXが余白分ずれないように）
-				if (xAfter != xBefore) {
-					algnTmpX = ReadValueData(algnStoneX) + (xAfter - xBefore) - ReadValueData(AlgnXmagin);
-					SetValueData(algnStoneX, (float)algnTmpX);	//VDATAでRPiへ
+				bool setX = (xAfter != xBefore);
+				bool setZ = (!isFlat && zAfter != zBefore);	//平砥石は Z を使わないので記録しない（自動と同じ）
+				algnTmpX = ReadValueData(algnStoneX) + (xAfter - xBefore) - ReadValueData(AlgnXmagin);
+				algnTmpZ = ReadValueData(algnStoneZ) + (zAfter - zBefore);
+				//今の値から±5mm以上 → どちらも書き込まない 2026-12-11
+				if ((setX && !calibInRange(algnStoneX, algnTmpX)) || (setZ && !calibInRange(algnStoneZ, algnTmpZ))) {
+					endMsg = 3;
 				}
-				//平砥石は Z を使わないので記録しない（自動と同じ）
-				if (!isFlat && zAfter != zBefore) {
-					algnTmpZ = ReadValueData(algnStoneZ) + (zAfter - zBefore);
-					SetValueData(algnStoneZ, (float)algnTmpZ);
+				else {
+					if (setX) SetValueData(algnStoneX, (float)algnTmpX);	//VDATAでRPiへ
+					if (setZ) SetValueData(algnStoneZ, (float)algnTmpZ);
 				}
 				fprintf(stdout, "[After ] algnStoneX:%0.3f(mm) algnStoneZ:%0.3f(mm)\n", ReadValueData(algnStoneX), ReadValueData(algnStoneZ));
 			}
@@ -1856,6 +1874,7 @@ void JobStoneAlignment(void)
 		//Qtにアライメント完了を送信（UIマニュアルの取消し/STOPは別の通知）
 		if (endMsg == 1)      PiSerialPuts("ALGN_CANCEL\r\n");
 		else if (endMsg == 2) PiSerialPuts("ALGN_ERROR\r\n");
+		else if (endMsg == 3) PiSerialPuts("ALGN_ERROR,RANGE\r\n");	//今の値から±5mm以上違うので書き込まなかった
 		else                  PiSerialPuts("ALGN_DONE\r\n");//完了通知
 		endMsg = 0;
 		break;
@@ -2035,8 +2054,8 @@ void JobTrace(bool traceFlg)
 		}
 		//アライメントなら
 		if (TraceAlignment == 1) {
-			//Qtにエラーを送信
-			PiSerialPuts("ALGN_ERROR\r\n");//Error通知
+			//Qtにエラーを送信（9: 今の値から±5mm以上違うので書き込まなかった 2026-12-11）
+			PiSerialPuts(TraceErrStatus == 9 ? "ALGN_ERROR,RANGE\r\n" : "ALGN_ERROR\r\n");//Error通知
 		}
 		fprintf(stdout, "Trace Error!!\r\n");
 		//終了へ

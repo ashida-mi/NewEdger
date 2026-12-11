@@ -342,3 +342,86 @@ bool QuadraticFitting(double *xTable, double* yTable, int N, double *xx, double 
 	*yy = vertex_y;
 	return true;
 }
+
+//===== 溝砥石の自動キャリブレーション用 2026-12-11 =====
+//z[], x[] は Z の小さい順。x が GRV_MISS は「当たらない」（砥石が無い所）
+//山 = X が一番小さい所。山の上の平らな所 = 最小X + 0.15mm 以内が続く範囲
+
+//最小Xの点と、山の上の平らな所の両端の番号を求める
+static int grvFlatRun(const double* x, int n, int* a, int* b, double* xmin)
+{
+	int kmin = -1;
+	double m = GRV_MISS;
+	for (int i = 0; i < n; ++i) {
+		if (x[i] < m) { m = x[i]; kmin = i; }
+	}
+	if (kmin < 0) return -1;
+	*a = kmin; *b = kmin;
+	while (*a > 0 && x[*a - 1] <= m + 0.15) --(*a);
+	while (*b < n - 1 && x[*b + 1] <= m + 0.15) ++(*b);
+	*xmin = m;
+	return kmin;
+}
+
+//粗い測定から山を探す
+//  戻り値: 0 = 見つかった、-1 = どこにも当たらない、
+//          -2 = Zの小さい側で落ち込みが確かめられない、-3 = 大きい側で確かめられない、-4 = 両側とも
+//  *zLo, *zHi : 山の上の平らな所の両端のZ、*xMin : 最小X
+int GrooveCoarsePick(const double* z, const double* x, int n, double riseMin, double* zLo, double* zHi, double* xMin)
+{
+	int a, b;
+	double m;
+	if (grvFlatRun(x, n, &a, &b, &m) < 0) return -1;
+	bool left = false, right = false;
+	for (int i = 0; i < a; ++i)     if (x[i] >= m + riseMin) left = true;
+	for (int i = b + 1; i < n; ++i) if (x[i] >= m + riseMin) right = true;
+	*zLo = z[a]; *zHi = z[b]; *xMin = m;
+	if (!left && !right) return -4;
+	if (!left) return -2;
+	if (!right) return -3;
+	return 0;
+}
+
+//細かい測定から山の中心を求める
+//  両側の斜面で X が「最小X + level」になるZを直線補間で求め、その真ん中を中心とする
+//  （山の上が平らでも、左右対称なら中心が出る。2次式の近似は平らな山だと不安定なので使わない）
+//  戻り値: 0 = OK、-1 = 当たらない、-2/-3 = 小さい側/大きい側の斜面が測定範囲に無い
+int GrooveFineCenter(const double* z, const double* x, int n, double level, double* zCenter, double* xMin)
+{
+	int a, b;
+	double m;
+	if (grvFlatRun(x, n, &a, &b, &m) < 0) return -1;
+	double th = m + level;
+	double zl = 0.0, zr = 0.0;
+	bool fl = false, fr = false;
+	for (int i = a; i > 0; --i) {			//小さい側の斜面
+		if (x[i - 1] >= th) {
+			double x0 = x[i], x1 = (x[i - 1] >= GRV_MISS) ? th : x[i - 1];
+			zl = (x1 == x0) ? z[i - 1] : z[i] + (z[i - 1] - z[i]) * (th - x0) / (x1 - x0);
+			fl = true;
+			break;
+		}
+	}
+	for (int i = b; i < n - 1; ++i) {		//大きい側の斜面
+		if (x[i + 1] >= th) {
+			double x0 = x[i], x1 = (x[i + 1] >= GRV_MISS) ? th : x[i + 1];
+			zr = (x1 == x0) ? z[i + 1] : z[i] + (z[i + 1] - z[i]) * (th - x0) / (x1 - x0);
+			fr = true;
+			break;
+		}
+	}
+	*xMin = m;
+	if (!fl) return -2;
+	if (!fr) return -3;
+	*zCenter = (zl + zr) / 2.0;
+	return 0;
+}
+
+//(z, x) を Z の小さい順に1点入れる（n は今の点数。戻り値は新しい点数）
+int GrooveInsertSorted(double* z, double* x, int n, double zv, double xv)
+{
+	int i = n;
+	while (i > 0 && z[i - 1] > zv) { z[i] = z[i - 1]; x[i] = x[i - 1]; --i; }
+	z[i] = zv; x[i] = xv;
+	return n + 1;
+}
